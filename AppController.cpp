@@ -1,0 +1,335 @@
+/**
+ * \file AppController.cpp
+ * \ingroup app
+ * \brief Implementation of \ref walign::AppController.
+ */
+#include "pch.h"
+
+#include "AppController.h"
+
+#include <shellapi.h>
+
+#include "AboutDialog.h"
+#include "Config.h"
+#include "DarkMode.h"
+#include "Log.h"
+#include "Resource.h"
+#include "SettingsWindow.h"
+
+namespace walign {
+namespace {
+
+/// Window class of the control window.
+constexpr const wchar_t* kClassName = L"WinAlignController";
+
+/// ID of the tray icon.
+constexpr UINT kTrayId = 0;
+
+/// How long after a change from the settings window the watcher's report counts as its echo.
+constexpr ULONGLONG kQuietReloadMs = 2000;
+
+}  // namespace
+
+AppController& AppController::Instance() {
+    static AppController instance;
+    return instance;
+}
+
+bool AppController::Init(HINSTANCE instance) {
+    instance_ = instance;
+
+    // LoadImage selects the variant that belongs to the requested size from the .ico.
+    appIcon_ = static_cast<HICON>(::LoadImageW(
+        instance, MAKEINTRESOURCEW(IDI_APPICON), IMAGE_ICON,
+        ::GetSystemMetrics(SM_CXICON), ::GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
+    trayIcon_ = static_cast<HICON>(::LoadImageW(
+        instance, MAKEINTRESOURCEW(IDI_APPICON), IMAGE_ICON,
+        ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = &AppController::WndProc;
+    wc.hInstance = instance;
+    wc.lpszClassName = kClassName;
+    wc.hIcon = appIcon_;
+    wc.hIconSm = trayIcon_;
+    if (!::RegisterClassExW(&wc)) {
+        WRITE_ERROR_LOG(L"RegisterClassEx failed", log::dformat(L"error {}", ::GetLastError()));
+        return false;
+    }
+
+    hwnd_ = ::CreateWindowExW(WS_EX_TOOLWINDOW, kClassName, L"WinAlign", WS_POPUP, 0, 0, 0, 0,
+                              nullptr, nullptr, instance, this);
+    if (!hwnd_) {
+        WRITE_ERROR_LOG(L"CreateWindowEx failed", log::dformat(L"error {}", ::GetLastError()));
+        return false;
+    }
+
+    // hwnd_ owns the tray menu, so it is the window uxtheme has to see as
+    // dark-capable. See DarkMode.h.
+    darkmode::Init(hwnd_);
+
+    // Without this the icon is lost for good the first time explorer.exe
+    // restarts. The filter matters when we run elevated: UIPI would otherwise
+    // drop the broadcast from the medium-integrity Explorer.
+    taskbarCreatedMsg_ = ::RegisterWindowMessageW(L"TaskbarCreated");
+    if (taskbarCreatedMsg_ != 0) {
+        ::ChangeWindowMessageFilterEx(hwnd_, taskbarCreatedMsg_, MSGFLT_ALLOW, nullptr);
+    } else {
+        WRITE_WARNING_LOG(L"TaskbarCreated could not be registered, the tray icon "
+                          L"will not survive an Explorer restart",
+                          log::dformat(L"error {}", ::GetLastError()));
+    }
+
+    ConfigStore::Instance().Reload();  // creates the template on first run
+    ApplyConfig();
+    AddTrayIcon();
+
+    const Config& config = ConfigStore::Instance().current();
+    if (config.hasError()) {
+        WRITE_WARNING_LOG(L"Configuration not usable, running on defaults", config.error);
+        ShowTrayBalloon(L"Configuration error", config.error, true);
+    } else {
+        WRITE_INFO_LOG(L"Configuration loaded", config.path);
+    }
+
+    WRITE_INFO_LOG(log::dformat(L"WinAlign {} started, {}, build {}", VersionString(),
+                                CommitDescription(), BuildStamp()),
+                   log::dformat(L"pid {}", ::GetCurrentProcessId()));
+    return true;
+}
+
+void AppController::Shutdown() {
+    WRITE_INFO_LOG(L"Shutting down");
+    watcher_.Stop();
+    RemoveTrayIcon();
+    if (hwnd_) { ::DestroyWindow(hwnd_); hwnd_ = nullptr; }
+
+    // Icons loaded with LoadImage belong to us (no LR_SHARED).
+    if (trayIcon_) { ::DestroyIcon(trayIcon_); trayIcon_ = nullptr; }
+    if (appIcon_)  { ::DestroyIcon(appIcon_);  appIcon_ = nullptr; }
+}
+
+int AppController::RunMessageLoop() {
+    MSG msg;
+    while (::GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        ::TranslateMessage(&msg);
+        ::DispatchMessageW(&msg);
+    }
+    return static_cast<int>(msg.wParam);
+}
+
+// --- Configuration ---------------------------------------------------------
+
+void AppController::ApplyConfig() {
+    const Config& config = ConfigStore::Instance().current();
+    log::SetFileLogging(config.logToFile);
+
+    if (!config.watchConfig) {
+        watcher_.Stop();
+        return;
+    }
+    // config.path is empty only when %APPDATA% could not be resolved - then
+    // there is nothing to watch and the error is already in Config::error.
+    if (!watcher_.watching() && !config.path.empty() && !watcher_.Start(hwnd_, config.path)) {
+        WRITE_WARNING_LOG(L"Configuration file is not being watched, "
+                          L"use the tray menu to reload", config.path);
+    }
+}
+
+void AppController::ReloadConfig(bool quiet) {
+    const bool ok = ConfigStore::Instance().Reload();
+    ApplyConfig();
+
+    const Config& config = ConfigStore::Instance().current();
+    if (!ok) {
+        ShowTrayBalloon(L"Configuration error", config.error, true);
+        WRITE_WARNING_LOG(L"Configuration reload failed", config.error);
+    } else {
+        if (!quiet) ShowTrayBalloon(L"WinAlign", L"Configuration reloaded.", false);
+        WRITE_INFO_LOG(L"Configuration reloaded", config.path);
+    }
+    SettingsWindowConfigReloaded();
+}
+
+// --- Tray icon -------------------------------------------------------------
+
+void AppController::AddTrayIcon() {
+    NOTIFYICONDATAW nid{};
+    nid.cbSize = sizeof(nid);
+    nid.hWnd = hwnd_;
+    nid.uID = kTrayId;
+    nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+    nid.uCallbackMessage = WM_WALIGN_TRAY;
+    nid.hIcon = trayIcon_ ? trayIcon_ : ::LoadIconW(nullptr, IDI_APPLICATION);
+    // The build stamp answers "am I running what I just built?" at a glance.
+    const std::wstring tip = std::wstring(L"WinAlign ") + VersionString() + L"  (" + BuildStamp() +
+                             L")\nDouble click opens the settings";
+    ::lstrcpynW(nid.szTip, tip.c_str(), ARRAYSIZE(nid.szTip));
+
+    // NIM_ADD fails if the icon still exists (TaskbarCreated after a DPI
+    // change can leave it in place) - then refresh it instead.
+    if (!::Shell_NotifyIconW(NIM_ADD, &nid) && !::Shell_NotifyIconW(NIM_MODIFY, &nid)) {
+        WRITE_WARNING_LOG(L"Tray icon could not be added",
+                          log::dformat(L"error {}", ::GetLastError()));
+    }
+}
+
+void AppController::RemoveTrayIcon() {
+    NOTIFYICONDATAW nid{};
+    nid.cbSize = sizeof(nid);
+    nid.hWnd = hwnd_;
+    nid.uID = kTrayId;
+    ::Shell_NotifyIconW(NIM_DELETE, &nid);
+}
+
+void AppController::ShowTrayBalloon(const wchar_t* title, const std::wstring& text,
+                                    bool error) const {
+    NOTIFYICONDATAW nid{};
+    nid.cbSize = sizeof(nid);
+    nid.hWnd = hwnd_;
+    nid.uID = kTrayId;
+    nid.uFlags = NIF_INFO;
+    nid.dwInfoFlags = error ? NIIF_ERROR : NIIF_INFO;
+    ::lstrcpynW(nid.szInfoTitle, title, ARRAYSIZE(nid.szInfoTitle));
+    ::lstrcpynW(nid.szInfo, text.c_str(), ARRAYSIZE(nid.szInfo));
+    ::Shell_NotifyIconW(NIM_MODIFY, &nid);
+}
+
+void AppController::ShowTrayMenu() {
+    HMENU menu = ::CreatePopupMenu();
+    if (!menu) return;
+
+    ::AppendMenuW(menu, MF_STRING, kCmdSettings, L"Settings...");
+    ::AppendMenuW(menu, MF_STRING, kCmdOpenConfig, L"Open configuration");
+    ::AppendMenuW(menu, MF_STRING, kCmdReloadConfig, L"Reload configuration");
+    ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    ::AppendMenuW(menu, MF_STRING, kCmdOpenLog, L"Open log");
+    ::AppendMenuW(menu, MF_STRING, kCmdOpenLogFolder, L"Open log folder");
+    ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    ::AppendMenuW(menu, MF_STRING, kCmdAbout, L"About WinAlign...");
+    ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    ::AppendMenuW(menu, MF_STRING, kCmdExit, L"Exit");
+
+    // Drawn in bold, and it is what a double click on the icon triggers.
+    ::SetMenuDefaultItem(menu, kCmdSettings, FALSE);
+
+    POINT pt{};
+    ::GetCursorPos(&pt);
+    ::SetForegroundWindow(hwnd_);  // so that the menu closes correctly
+    ::TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, hwnd_, nullptr);
+    ::PostMessageW(hwnd_, WM_NULL, 0, 0);
+    ::DestroyMenu(menu);
+}
+
+// --- Commands --------------------------------------------------------------
+
+void AppController::OpenLogFile() {
+    const std::wstring path = log::FilePath();
+    if (path.empty() || ::GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        ShowTrayBalloon(L"No log file yet",
+                        L"Turn on \"Write the log to a file\" in the settings.", false);
+        return;
+    }
+    WRITE_DEBUG_LOG(L"Open log", path);
+    if (!log::OpenLog(hwnd_)) {
+        ShowTrayBalloon(L"WinAlign", L"The log file could not be opened.", true);
+    }
+}
+
+void AppController::ShowAbout() {
+    const std::vector<ShortcutRow> rows = {
+        {L"Tray icon", L"Double click", L"Open the settings"},
+        {L"Tray icon", L"Right click", L"Menu"},
+        {L"Settings window", L"Tab, Shift+Tab", L"Next or previous control"},
+        {L"Settings window", L"Up, Down", L"Change the page or the control"},
+        {L"Settings window", L"Space, Enter", L"Switch or press"},
+        {L"Settings window", L"Esc", L"Close"},
+    };
+    ShowAboutDialog(instance_, hwnd_, rows);
+}
+
+bool AppController::HandleCommand(UINT command) {
+    switch (command) {
+    case kCmdSettings:     ShowSettingsWindow(instance_, hwnd_); return true;
+    case kCmdOpenConfig:   ConfigStore::Instance().OpenInEditor(); return true;
+    case kCmdReloadConfig: ReloadConfig(/*quiet=*/false); return true;
+    case kCmdOpenLog:      OpenLogFile(); return true;
+    case kCmdOpenLogFolder:
+        if (!log::OpenLogFolder(hwnd_)) {
+            ShowTrayBalloon(L"WinAlign", L"The log folder could not be opened.", true);
+        }
+        return true;
+    case kCmdAbout:        ShowAbout(); return true;
+    case kCmdExit:         ::PostQuitMessage(0); return true;
+    default:               return false;
+    }
+}
+
+// --- Window procedure ------------------------------------------------------
+
+LRESULT CALLBACK AppController::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    if (msg == WM_NCCREATE) {
+        auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
+        ::SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
+    }
+    auto* self = reinterpret_cast<AppController*>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (!self) return ::DefWindowProcW(hwnd, msg, wParam, lParam);
+    if (msg == WM_NCCREATE) self->hwnd_ = hwnd;
+    return self->HandleMessage(msg, wParam, lParam);
+}
+
+LRESULT AppController::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
+    // Registered message, so not a case label. Explorer broadcasts it whenever
+    // the taskbar is (re)created; every notification icon is gone at that
+    // point and has to be added again by its owner.
+    if (taskbarCreatedMsg_ != 0 && msg == taskbarCreatedMsg_) {
+        WRITE_INFO_LOG(L"Taskbar recreated, adding the tray icon again");
+        AddTrayIcon();
+        return 0;
+    }
+
+    switch (msg) {
+    case WM_WALIGN_CONFIG:
+        // Shortly after a change from the settings window this is the echo of
+        // that change, already reloaded below.
+        ReloadConfig(::GetTickCount64() < quietReloadUntil_);
+        return 0;
+
+    case WM_WALIGN_SETTINGS:
+        // The settings window wrote the file. Reload now rather than waiting
+        // for the watcher, which may be switched off; its echo stays quiet.
+        quietReloadUntil_ = ::GetTickCount64() + kQuietReloadMs;
+        ReloadConfig(/*quiet=*/true);
+        return 0;
+
+    case WM_WALIGN_TRAY: {
+        const UINT event = static_cast<UINT>(LOWORD(lParam));
+        if (event == WM_RBUTTONUP || event == WM_CONTEXTMENU) {
+            ShowTrayMenu();
+        } else if (event == WM_LBUTTONDBLCLK) {
+            HandleCommand(kCmdSettings);
+        }
+        return 0;
+    }
+
+    case WM_COMMAND:
+        if (HandleCommand(LOWORD(wParam))) return 0;
+        break;
+
+    case WM_SETTINGCHANGE:
+        // Light/dark app mode switched: drop the cached menu theme.
+        darkmode::OnSettingChange(lParam);
+        break;
+
+    case WM_DESTROY:
+        ::PostQuitMessage(0);
+        return 0;
+
+    default:
+        break;
+    }
+    return ::DefWindowProcW(hwnd_, msg, wParam, lParam);
+}
+
+}  // namespace walign

@@ -1,0 +1,14 @@
+<Solution>
+  <Configurations>
+    <Platform Name="ARM64" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/Tools/">
+    <!-- Doxygen: built on request only, never as part of the solution build. -->
+    <Project Path="docs/Docs.vcxproj" Id="8e185f6b-ebc4-4a9e-bf55-8c34f82a097e">
+      <Build Project="false" />
+    </Project>
+  </Folder>
+  <Project Path="WinAlign.vcxproj" Id="a2cdfe60-b161-4913-b1bf-7121abe9644e" />
+</Solution>

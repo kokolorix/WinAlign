@@ -1,0 +1,80 @@
+<p align="center">
+  <img src="WinAlign256.png" alt="WinAlign" width="96">
+</p>
+
+<h1 align="center">WinAlign</h1>
+
+<p align="center">
+  Richtet Fenster an einem Raster oder aneinander aus, mit Maus, Touch oder Tastatur.
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> · <b>Deutsch</b>
+</p>
+
+---
+
+WinAlign ist eine native Win32-Anwendung in C++20, ohne Laufzeitabhängigkeiten
+und ohne Installer: eine einzige EXE, die im Infobereich sitzt.
+
+> **Stand:** Das Grundgerüst steht – Tray-Icon, Einstellungsfenster,
+> Konfiguration, Logging, Versionierung, Dokumentation. Das Ausrichten der
+> Fenster selbst ist noch nicht umgesetzt.
+
+## Bedienung
+
+- **Doppelklick auf das Tray-Icon:** Einstellungsfenster.
+- **Rechtsklick:** Menü mit Einstellungen, Konfigurationsdatei, Log, About und Exit.
+
+Es läuft immer nur eine Instanz.
+
+## Konfiguration
+
+`%APPDATA%\WinAlign\config.jsonc`, beim ersten Start mit Kommentaren angelegt.
+Das Einstellungsfenster schreibt dort hinein und lässt Kommentare und Layout
+stehen; von Hand gespeicherte Änderungen wirken sofort.
+
+| Schlüssel     | Standard | Bedeutung                                                   |
+|---------------|----------|-------------------------------------------------------------|
+| `logToFile`   | `false`  | Log zusätzlich in eine Datei neben der Konfiguration        |
+| `watchConfig` | `true`   | Konfiguration neu laden, sobald die Datei gespeichert wird  |
+
+## Log
+
+Das Log geht an die Debugger-Ausgabe, mit `logToFile` zusätzlich nach
+`%APPDATA%\WinAlign\WinAlign.exe-Debug.log` (ab 8 MB umbenannt in
+`...-Debug1.log`). Das Format ist dasselbe wie bei MinFlyout und ClipWatch –
+zehn durch Tabs getrennte Spalten samt Callstack –, LogViewer öffnet es direkt.
+
+## Bauen
+
+`WinAlign.slnx` in Visual Studio 2026 öffnen (Toolset v145, „Desktopentwicklung
+mit C++“), oder:
+
+```
+msbuild WinAlign.slnx -p:Configuration=Release -p:Platform=x64
+```
+
+Ein Release-Build schreibt zusätzlich `WinAlign.version.json` und kopiert nach
+`P:\Sachen\SW\Tools\WinAlign\<Plattform>`, falls dieser Ordner existiert.
+
+### Version
+
+`Version.txt` enthält `major.minor.patch`. Der Pre-Build-Schritt
+(`Tools\GenerateVersion.ps1`) ergänzt die Anzahl der Commits als viertes Feld
+und schreibt Commit, Branch und Dirty-Status nach `Version.h` und
+`Version.doxyfile`.
+
+### Dokumentation
+
+Das Projekt `Docs` bauen oder `doxygen WinAlign.dox` aufrufen; das Ergebnis ist
+`WinAlign\html\index.html`. Doxygen und Graphviz müssen im PATH sein.
+
+### Icon
+
+`WinAlign.svg` ist die Vorlage ab 32 Pixel, `WinAlignSmall.svg` die für 16 bis
+24. `WinAlign.ico` und die PNG-Dateien sind daraus gerendert.
+
+## Lizenz
+
+[MIT](LICENSE)

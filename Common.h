@@ -1,0 +1,55 @@
+/**
+ * \file Common.h
+ * \ingroup app
+ * \brief Shared messages, command IDs and small helpers.
+ */
+#pragma once
+
+#include "framework.h"
+
+#include <windowsx.h>
+
+#include <string>
+#include <vector>
+
+/// Namespace of all WinAlign components.
+namespace walign {
+
+/// Application-internal window messages of the controller.
+enum : UINT {
+    WM_WALIGN_TRAY     = WM_APP + 1,  ///< Notification from the tray icon.
+    WM_WALIGN_CONFIG   = WM_APP + 2,  ///< Configuration file was saved (posted by the ConfigWatcher).
+    WM_WALIGN_SETTINGS = WM_APP + 3,  ///< The settings window wrote the configuration file.
+};
+
+/** \name Commands of the controller (\c WM_COMMAND)
+ *
+ *  Sent by the tray menu, and by the buttons of the settings window.
+ *  @{ */
+constexpr UINT kCmdSettings      = 100;  ///< Open the settings window.
+constexpr UINT kCmdOpenConfig    = 101;  ///< Open the configuration file.
+constexpr UINT kCmdReloadConfig  = 102;  ///< Reload the configuration file.
+constexpr UINT kCmdOpenLog       = 103;  ///< Open the log file.
+constexpr UINT kCmdOpenLogFolder = 104;  ///< Show the log file in Explorer.
+constexpr UINT kCmdAbout         = 105;  ///< Show the About dialog.
+constexpr UINT kCmdExit          = 106;  ///< End the program.
+/** @} */
+
+/// Timeout in milliseconds for \c SendMessageTimeout to foreign windows.
+constexpr UINT kSendTimeoutMs = 60;
+
+/**
+ * \brief Determines the DPI of one of our own windows.
+ * \param hwnd Window.
+ * \return DPI value, never 0.
+ */
+UINT WindowDpi(HWND hwnd);
+
+/**
+ * \brief Determines the DPI of the monitor under a screen point.
+ * \param pt Point in screen coordinates.
+ * \return DPI value, never 0.
+ */
+UINT DpiForPoint(POINT pt);
+
+}  // namespace walign

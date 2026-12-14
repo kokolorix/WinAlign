@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Application">
+      <UniqueIdentifier>{a12de501-c4af-4361-aaf8-5dffeebbd3a3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Configuration">
+      <UniqueIdentifier>{d1514fa7-72ca-47b5-ae4c-f608a0d537f7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="User interface">
+      <UniqueIdentifier>{7cdde0ea-5781-4d40-87d1-6f23749d7f22}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Resources">
+      <UniqueIdentifier>{1f326feb-ea76-415a-8daa-e6604b6ca03a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Documentation">
+      <UniqueIdentifier>{6a3a6a22-5688-4fe7-85e1-225becb63666}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Tools">
+      <UniqueIdentifier>{f54d2153-9970-443b-b402-6c2eae5af00e}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="AboutDialog.h">
+      <Filter>User interface</Filter>
+    </ClInclude>
+    <ClInclude Include="AppController.h">
+      <Filter>Application</Filter>
+    </ClInclude>
+    <ClInclude Include="Common.h">
+      <Filter>Application</Filter>
+    </ClInclude>
+    <ClInclude Include="Config.h">
+      <Filter>Configuration</Filter>
+    </ClInclude>
+    <ClInclude Include="ConfigWatcher.h">
+      <Filter>Configuration</Filter>
+    </ClInclude>
+    <ClInclude Include="DarkMode.h">
+      <Filter>User interface</Filter>
+    </ClInclude>
+    <ClInclude Include="Json.h">
+      <Filter>Configuration</Filter>
+    </ClInclude>
+    <ClInclude Include="JsonEdit.h">
+      <Filter>Configuration</Filter>
+    </ClInclude>
+    <ClInclude Include="Log.h">
+      <Filter>Application</Filter>
+    </ClInclude>
+    <ClInclude Include="SettingsWindow.h">
+      <Filter>User interface</Filter>
+    </ClInclude>
+    <ClInclude Include="framework.h">
+      <Filter>Application</Filter>
+    </ClInclude>
+    <ClInclude Include="pch.h">
+      <Filter>Application</Filter>
+    </ClInclude>
+    <ClInclude Include="targetver.h">
+      <Filter>Application</Filter>
+    </ClInclude>
+    <ClInclude Include="Version.h">
+      <Filter>Application</Filter>
+    </ClInclude>
+    <ClInclude Include="Resource.h">
+      <Filter>Resources</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="AboutDialog.cpp">
+      <Filter>User interface</Filter>
+    </ClCompile>
+    <ClCompile Include="AppController.cpp">
+      <Filter>Application</Filter>
+    </ClCompile>
+    <ClCompile Include="Common.cpp">
+      <Filter>Application</Filter>
+    </ClCompile>
+    <ClCompile Include="Config.cpp">
+      <Filter>Configuration</Filter>
+    </ClCompile>
+    <ClCompile Include="ConfigWatcher.cpp">
+      <Filter>Configuration</Filter>
+    </ClCompile>
+    <ClCompile Include="DarkMode.cpp">
+      <Filter>User interface</Filter>
+    </ClCompile>
+    <ClCompile Include="Json.cpp">
+      <Filter>Configuration</Filter>
+    </ClCompile>
+    <ClCompile Include="JsonEdit.cpp">
+      <Filter>Configuration</Filter>
+    </ClCompile>
+    <ClCompile Include="Log.cpp">
+      <Filter>Application</Filter>
+    </ClCompile>
+    <ClCompile Include="SettingsWindow.cpp">
+      <Filter>User interface</Filter>
+    </ClCompile>
+    <ClCompile Include="WinAlign.cpp">
+      <Filter>Application</Filter>
+    </ClCompile>
+    <ClCompile Include="pch.cpp">
+      <Filter>Application</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="WinAlign.rc">
+      <Filter>Resources</Filter>
+    </ResourceCompile>
+    <Manifest Include="WinAlign.manifest">
+      <Filter>Resources</Filter>
+    </Manifest>
+    <Image Include="WinAlign.ico">
+      <Filter>Resources</Filter>
+    </Image>
+    <Image Include="WinAlign.svg">
+      <Filter>Resources</Filter>
+    </Image>
+    <Image Include="WinAlignSmall.svg">
+      <Filter>Resources</Filter>
+    </Image>
+    <Image Include="WinAlign48.png">
+      <Filter>Resources</Filter>
+    </Image>
+    <Image Include="WinAlign256.png">
+      <Filter>Resources</Filter>
+    </Image>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Groups.dox">
+      <Filter>Documentation</Filter>
+    </None>
+    <None Include="mainpage.md">
+      <Filter>Documentation</Filter>
+    </None>
+    <None Include="README.md">
+      <Filter>Documentation</Filter>
+    </None>
+    <None Include="README.de.md">
+      <Filter>Documentation</Filter>
+    </None>
+    <None Include="Tools\Deploy.ps1">
+      <Filter>Tools</Filter>
+    </None>
+    <None Include="Tools\GenerateVersion.ps1">
+      <Filter>Tools</Filter>
+    </None>
+    <None Include="Tools\WriteBuildInfo.ps1">
+      <Filter>Tools</Filter>
+    </None>
+    <None Include="Version.txt">
+      <Filter>Tools</Filter>
+    </None>
+  </ItemGroup>
+</Project>

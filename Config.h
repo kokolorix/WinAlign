@@ -1,0 +1,96 @@
+/**
+ * \file Config.h
+ * \ingroup config
+ * \brief User configuration from \c %APPDATA%\\WinAlign\\config.jsonc.
+ */
+#pragma once
+
+#include "Common.h"
+
+namespace walign {
+
+/// The complete user configuration.
+struct Config {
+    bool logToFile = false;   ///< Also write the debug log to \c %APPDATA%\\WinAlign\\WinAlign.exe-Debug.log.
+    bool watchConfig = true;  ///< Reload automatically as soon as the file is saved.
+
+    std::wstring path;        ///< Full path of the configuration file.
+    std::wstring error;       ///< Error text if the file could not be read.
+
+    /// \return \c true if an error occurred during the last load.
+    bool hasError() const { return !error.empty(); }
+};
+
+/**
+ * \brief One value the settings window changes in the file.
+ *
+ * See \ref walign::json::SetValue for how \ref path and \ref literal are read.
+ */
+struct ConfigEdit {
+    std::vector<std::wstring> path;  ///< Keys from the root down, e.g. {"logToFile"}.
+    std::wstring literal;            ///< New value as JSON text, e.g. \c true or \c 10.
+};
+
+/**
+ * \brief Loads and holds the user configuration.
+ *
+ * On first start a commented template is created. If the file is malformed the
+ * last good values stay in effect - the defaults at program start - and
+ * Config::error holds the reason.
+ */
+class ConfigStore {
+public:
+    /// \return The process-wide instance.
+    static ConfigStore& Instance();
+
+    /**
+     * \brief Re-reads the configuration file.
+     *
+     * Creates directory and template if they do not exist yet.
+     *
+     * \return \c true if the file was read without errors.
+     */
+    bool Reload();
+
+    /// \return The most recently loaded configuration.
+    const Config& current() const { return config_; }
+
+    /**
+     * \brief Determines the path of the configuration file.
+     * \return \c %APPDATA%\\WinAlign\\config.jsonc, or empty on error.
+     */
+    static std::wstring FilePath();
+
+    /// Opens the configuration file in the default editor; creates it if it is missing.
+    void OpenInEditor() const;
+
+    /**
+     * \brief Writes values into the configuration file.
+     *
+     * Only the characters of the changed values are touched; comments,
+     * layout and every other value stay exactly as the user left them (see
+     * \ref walign::json::SetValue). A missing file is created from the template
+     * first. A file that does not parse is left alone and the parse error is
+     * returned instead.
+     *
+     * Does not reload: the caller does, or the ConfigWatcher sees the save.
+     *
+     * \param[in]  edits The changes, applied in order.
+     * \param[out] error Reason on failure; may be \c nullptr.
+     * \return \c true if the file was written.
+     */
+    bool Write(const std::vector<ConfigEdit>& edits, std::wstring* error) const;
+
+private:
+    /**
+     * \brief Parses JSONC text that has already been read.
+     * \param text Contents of the file.
+     * \param[out] out Target structure; on errors its values remain.
+     * \return \c true if the text was error-free.
+     */
+    static bool ParseInto(const std::wstring& text, Config& out);
+
+    Config config_;  ///< Currently effective configuration.
+};
+
+}  // namespace walign

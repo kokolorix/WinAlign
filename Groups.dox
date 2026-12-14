@@ -1,0 +1,14 @@
+/**
+ * \defgroup app Application
+ * \brief Entry point, control window, logging and shared helpers.
+ */
+
+/**
+ * \defgroup ui User interface
+ * \brief Settings window and the dark tray menu.
+ */
+
+/**
+ * \defgroup config Configuration
+ * \brief The JSONC configuration file: reading, writing and watching it.
+ */
