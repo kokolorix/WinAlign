@@ -1,0 +1,91 @@
+/**
+ * \file GuideOverlay.h
+ * \ingroup guides
+ * \brief Draws the guides on the desktop while a window is moved.
+ */
+#pragma once
+
+#include "Common.h"
+#include "GuideGeometry.h"
+
+namespace walign {
+
+/**
+ * \brief A see-through window over the work area, right behind the moving one.
+ *
+ * Every pixel in the key colour is transparent (\c LWA_COLORKEY), and
+ * \c WS_EX_TRANSPARENT lets mouse and touch pass, so nothing here can interrupt
+ * the movement. The overlay sits directly below the moving window in the
+ * z-order: the lines cross the desktop and the other windows, never the one
+ * the user is holding.
+ *
+ * Painting goes through a buffer, and only what was or is now drawn is
+ * refreshed - a few lines instead of a whole screen.
+ */
+class GuideOverlay {
+public:
+    GuideOverlay() = default;
+
+    /// Destroys the window.
+    ~GuideOverlay();
+
+    GuideOverlay(const GuideOverlay&) = delete;
+    GuideOverlay& operator=(const GuideOverlay&) = delete;
+
+    /**
+     * \brief Creates the window, hidden.
+     * \param instance Module instance.
+     * \return \c false on failure.
+     */
+    bool Create(HINSTANCE instance);
+
+    /// Destroys the window and the drawing resources.
+    void Destroy();
+
+    /**
+     * \brief Shows the guides for a window that begins to move.
+     * \param window The moving window.
+     * \param align  Also show alignment with other windows.
+     */
+    void Begin(HWND window, bool align);
+
+    /// Follows the window to where it is now.
+    void Update();
+
+    /// Hides the guides.
+    void End();
+
+    /// \return The window being moved, or \c nullptr.
+    HWND target() const { return target_; }
+
+private:
+    static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
+
+    bool MoveToMonitor(HMONITOR monitor);
+    void CollectWindows();
+    void Draw(const Guides& guides, const RECT& frame);
+    void DrawLine(bool horizontal, int at, int from, int to, COLORREF color, bool dashed);
+    void DrawLabel(const std::wstring& text, POINT centre, COLORREF color);
+    SIZE LabelSize(const std::wstring& text) const;
+    void Fill(RECT r, COLORREF color);
+    void ReleaseBuffer();
+    int  Px(int dip) const { return ::MulDiv(dip, static_cast<int>(dpi_), 96); }
+
+    HWND     hwnd_ = nullptr;       ///< The overlay.
+    HWND     target_ = nullptr;     ///< The moving window.
+    bool     align_ = false;        ///< Alignment lines wanted.
+    HMONITOR monitor_ = nullptr;    ///< Monitor the overlay covers.
+    RECT     area_{};               ///< Its work area, which the overlay fills.
+    UINT     dpi_ = 96;             ///< Its DPI.
+    RECT     frame_{};              ///< Frame of the last drawing.
+    std::vector<RECT> others_;      ///< Frames of the windows to align with.
+
+    HDC      buffer_ = nullptr;     ///< Memory DC, size of \ref area_.
+    HBITMAP  bitmap_ = nullptr;     ///< Its bitmap.
+    HGDIOBJ  oldBitmap_ = nullptr;  ///< Bitmap to put back.
+    HGDIOBJ  oldFont_ = nullptr;    ///< Font to put back.
+    HFONT    font_ = nullptr;       ///< Label font for \ref dpi_.
+    std::vector<RECT> drawn_;       ///< What the buffer holds, overlay coordinates.
+};
+
+}  // namespace walign

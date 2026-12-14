@@ -20,6 +20,9 @@ enum : UINT {
     WM_WALIGN_TRAY     = WM_APP + 1,  ///< Notification from the tray icon.
     WM_WALIGN_CONFIG   = WM_APP + 2,  ///< Configuration file was saved (posted by the ConfigWatcher).
     WM_WALIGN_SETTINGS = WM_APP + 3,  ///< The settings window wrote the configuration file.
+    WM_WALIGN_MOVESTART = WM_APP + 4, ///< A window begins to move (\c lParam = HWND, see MoveWatcher).
+    WM_WALIGN_MOVE      = WM_APP + 5, ///< The moving window is somewhere else (\c lParam = HWND).
+    WM_WALIGN_MOVEEND   = WM_APP + 6, ///< The movement is over (\c lParam = HWND).
 };
 
 /** \name Commands of the controller (\c WM_COMMAND)

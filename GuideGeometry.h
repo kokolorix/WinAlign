@@ -1,0 +1,52 @@
+/**
+ * \file GuideGeometry.h
+ * \ingroup guides
+ * \brief Where the guides of a moving window lie; pure arithmetic, no drawing.
+ */
+#pragma once
+
+#include "Common.h"
+
+namespace walign {
+
+/// Distance from one side of the moving window to the edge of the work area.
+struct DistanceLine {
+    bool horizontal = false;  ///< Left or right; otherwise top or bottom.
+    int  at = 0;              ///< Fixed coordinate: y of a horizontal line, x of a vertical one.
+    int  from = 0;            ///< Smaller end of the line.
+    int  to = 0;              ///< Larger end; \c to - \c from is the distance in pixels.
+    bool edgeAtFrom = false;  ///< The edge of the work area is at \ref from.
+    bool nearest = false;     ///< The closer one of the two sides of this axis.
+};
+
+/// What an \ref AlignLine is drawn along.
+enum class AlignKind { LowEdge, HighEdge, Centre };
+
+/// Line along an edge the moving window shares, or nearly shares, with another one.
+struct AlignLine {
+    bool      vertical = false;             ///< \c true for a line of constant x.
+    AlignKind kind = AlignKind::LowEdge;    ///< Left/top edge, right/bottom edge or centre.
+    int       at = 0;                       ///< x or y of the other window's edge.
+    int       from = 0;                     ///< Smaller end, spanning both windows.
+    int       to = 0;                       ///< Larger end.
+    int       offset = 0;                   ///< Pixels still missing; 0 when aligned exactly.
+};
+
+/// Everything there is to draw for one position of the moving window.
+struct Guides {
+    std::vector<DistanceLine> distances;  ///< Up to four, one per side.
+    std::vector<AlignLine>    aligns;     ///< Up to two per axis.
+};
+
+/**
+ * \brief Computes the guides for one position. All values are screen pixels.
+ *
+ * \param moving    Visible frame of the moving window.
+ * \param area      Work area of its monitor.
+ * \param others    Visible frames of the windows to align with.
+ * \param tolerance Largest offset at which an alignment is reported.
+ */
+Guides ComputeGuides(const RECT& moving, const RECT& area, const std::vector<RECT>& others,
+                     int tolerance);
+
+}  // namespace walign

@@ -272,6 +272,15 @@ if errorlevel 1 exit /b 1
     <ClInclude Include="DarkMode.h">
       <DependentUpon>DarkMode.cpp</DependentUpon>
     </ClInclude>
+    <ClInclude Include="GuideGeometry.h">
+      <DependentUpon>GuideGeometry.cpp</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="GuideOverlay.h">
+      <DependentUpon>GuideOverlay.cpp</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="MoveWatcher.h">
+      <DependentUpon>MoveWatcher.cpp</DependentUpon>
+    </ClInclude>
     <ClInclude Include="Json.h">
       <DependentUpon>Json.cpp</DependentUpon>
     </ClInclude>
@@ -297,6 +306,9 @@ if errorlevel 1 exit /b 1
     <ClCompile Include="Config.cpp" />
     <ClCompile Include="ConfigWatcher.cpp" />
     <ClCompile Include="DarkMode.cpp" />
+    <ClCompile Include="GuideGeometry.cpp" />
+    <ClCompile Include="GuideOverlay.cpp" />
+    <ClCompile Include="MoveWatcher.cpp" />
     <ClCompile Include="Json.cpp" />
     <ClCompile Include="JsonEdit.cpp" />
     <ClCompile Include="Log.cpp" />

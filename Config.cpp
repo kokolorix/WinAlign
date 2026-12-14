@@ -29,6 +29,14 @@ constexpr const char* kTemplate =
     "// allowed. Saving the file applies the changes right away; the tray menu\n"
     "// command \"Reload configuration\" does the same by hand.\n"
     "{\n"
+    "  // While a window is moved or resized, show its distance to the edges of\n"
+    "  // the screen, its position and its size.\n"
+    "  \"showGuides\": true,\n"
+    "\n"
+    "  // Also show a line where an edge meets the edge of another window: dashed\n"
+    "  // when it is close, solid when it fits exactly.\n"
+    "  \"showAlignment\": true,\n"
+    "\n"
     "  // Write the debug log to WinAlign.exe-Debug.log next to this file. The log always\n"
     "  // goes to the debugger output; this adds the file (rotated at 8 MB).\n"
     "  \"logToFile\": false,\n"
@@ -168,8 +176,9 @@ bool ConfigStore::Reload() {
 
     if (::GetFileAttributesW(fresh.path.c_str()) == INVALID_FILE_ATTRIBUTES) {
         // First run, or the file was deleted: start over with the template.
-        fresh.logToFile = Config{}.logToFile;
-        fresh.watchConfig = Config{}.watchConfig;
+        const std::wstring path = fresh.path;
+        fresh = Config{};
+        fresh.path = path;
         if (!WriteWholeFile(fresh.path, kTemplate)) {
             fresh.error = L"Could not create the configuration file.";
         }
@@ -205,6 +214,8 @@ bool ConfigStore::ParseInto(const std::wstring& text, Config& out) {
         return false;
     }
 
+    out.showGuides = root.boolean(L"showGuides", true);
+    out.showAlignment = root.boolean(L"showAlignment", true);
     out.logToFile = root.boolean(L"logToFile", false);
     out.watchConfig = root.boolean(L"watchConfig", true);
     return true;

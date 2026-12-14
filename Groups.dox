@@ -12,3 +12,8 @@
  * \defgroup config Configuration
  * \brief The JSONC configuration file: reading, writing and watching it.
  */
+
+/**
+ * \defgroup guides Guides
+ * \brief Noticing window movements and drawing guides for them.
+ */

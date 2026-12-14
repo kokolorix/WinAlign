@@ -25,6 +25,9 @@ constexpr const wchar_t* kClassName = L"WinAlignController";
 /// ID of the tray icon.
 constexpr UINT kTrayId = 0;
 
+/// Timer that notices a movement whose end was never reported.
+constexpr UINT_PTR kTimerMoveAlive = 1;
+
 /// How long after a change from the settings window the watcher's report counts as its echo.
 constexpr ULONGLONG kQuietReloadMs = 2000;
 
@@ -81,6 +84,11 @@ bool AppController::Init(HINSTANCE instance) {
                           log::dformat(L"error {}", ::GetLastError()));
     }
 
+    if (!guides_.Create(instance)) {
+        WRITE_WARNING_LOG(L"Guide window could not be created",
+                          log::dformat(L"error {}", ::GetLastError()));
+    }
+
     ConfigStore::Instance().Reload();  // creates the template on first run
     ApplyConfig();
     AddTrayIcon();
@@ -102,6 +110,8 @@ bool AppController::Init(HINSTANCE instance) {
 void AppController::Shutdown() {
     WRITE_INFO_LOG(L"Shutting down");
     watcher_.Stop();
+    mover_.Stop();
+    guides_.Destroy();
     RemoveTrayIcon();
     if (hwnd_) { ::DestroyWindow(hwnd_); hwnd_ = nullptr; }
 
@@ -124,6 +134,14 @@ int AppController::RunMessageLoop() {
 void AppController::ApplyConfig() {
     const Config& config = ConfigStore::Instance().current();
     log::SetFileLogging(config.logToFile);
+
+    if (!config.showGuides) {
+        EndMove();
+        mover_.Stop();
+    } else if (!mover_.Start(hwnd_)) {
+        WRITE_WARNING_LOG(L"Window movements cannot be watched, no guides",
+                          log::dformat(L"error {}", ::GetLastError()));
+    }
 
     if (!config.watchConfig) {
         watcher_.Stop();
@@ -150,6 +168,21 @@ void AppController::ReloadConfig(bool quiet) {
         WRITE_INFO_LOG(L"Configuration reloaded", config.path);
     }
     SettingsWindowConfigReloaded();
+}
+
+// --- Guides ----------------------------------------------------------------
+
+void AppController::BeginMove(HWND window) {
+    WRITE_DEBUG_LOG(L"Window movement started", log::Describe(window));
+    guides_.Begin(window, ConfigStore::Instance().current().showAlignment);
+    ::SetTimer(hwnd_, kTimerMoveAlive, 250, nullptr);
+}
+
+void AppController::EndMove() {
+    ::KillTimer(hwnd_, kTimerMoveAlive);
+    if (!guides_.target()) return;
+    WRITE_DEBUG_LOG(L"Window movement ended", log::Describe(guides_.target()));
+    guides_.End();
 }
 
 // --- Tray icon -------------------------------------------------------------
@@ -301,6 +334,23 @@ LRESULT AppController::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
         // for the watcher, which may be switched off; its echo stays quiet.
         quietReloadUntil_ = ::GetTickCount64() + kQuietReloadMs;
         ReloadConfig(/*quiet=*/true);
+        return 0;
+
+    case WM_WALIGN_MOVESTART:
+        BeginMove(reinterpret_cast<HWND>(lParam));
+        return 0;
+
+    case WM_WALIGN_MOVE:
+        mover_.AckMove();
+        guides_.Update();
+        return 0;
+
+    case WM_WALIGN_MOVEEND:
+        if (reinterpret_cast<HWND>(lParam) == guides_.target()) EndMove();
+        return 0;
+
+    case WM_TIMER:
+        if (wParam == kTimerMoveAlive && !MoveWatcher::IsMoving(guides_.target())) EndMove();
         return 0;
 
     case WM_WALIGN_TRAY: {
