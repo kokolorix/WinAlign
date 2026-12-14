@@ -13,6 +13,7 @@ namespace walign {
 struct Config {
     bool showGuides = true;   ///< Draw guides while a window is moved or resized.
     bool showAlignment = true;///< Also show alignment with other windows.
+    bool snap = true;         ///< Snap a window to a close edge when the movement ends.
     bool logToFile = false;   ///< Also write the debug log to \c %APPDATA%\\WinAlign\\WinAlign.exe-Debug.log.
     bool watchConfig = true;  ///< Reload automatically as soon as the file is saved.
 

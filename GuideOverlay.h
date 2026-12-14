@@ -10,6 +10,13 @@
 
 namespace walign {
 
+/// What happens during and after a movement.
+struct GuideOptions {
+    bool show = true;   ///< Draw the guides.
+    bool align = true;  ///< Draw alignment lines, too.
+    bool snap = true;   ///< Move the window onto a close alignment at the end.
+};
+
 /**
  * \brief A see-through window over the work area, right behind the moving one.
  *
@@ -44,16 +51,28 @@ public:
 
     /**
      * \brief Shows the guides for a window that begins to move.
-     * \param window The moving window.
-     * \param align  Also show alignment with other windows.
+     * \param window  The moving window.
+     * \param options What to draw, and whether to snap.
      */
-    void Begin(HWND window, bool align);
+    void Begin(HWND window, const GuideOptions& options);
 
     /// Follows the window to where it is now.
     void Update();
 
     /// Hides the guides.
     void End();
+
+    /**
+     * \brief Puts the window onto the alignments it is close to.
+     *
+     * To be called when the movement is over, before \ref End. During the
+     * movement the window's own program sets the position with every step, so
+     * anything done from here would only make it flicker.
+     *
+     * Does nothing while Ctrl is held, or if Windows has maximized or docked
+     * the window at the edge of the screen.
+     */
+    void Snap();
 
     /// \return The window being moved, or \c nullptr.
     HWND target() const { return target_; }
@@ -73,10 +92,11 @@ private:
 
     HWND     hwnd_ = nullptr;       ///< The overlay.
     HWND     target_ = nullptr;     ///< The moving window.
-    bool     align_ = false;        ///< Alignment lines wanted.
+    GuideOptions options_;          ///< What to do for this movement.
     HMONITOR monitor_ = nullptr;    ///< Monitor the overlay covers.
     RECT     area_{};               ///< Its work area, which the overlay fills.
     UINT     dpi_ = 96;             ///< Its DPI.
+    RECT     start_{};              ///< Frame when the movement began.
     RECT     frame_{};              ///< Frame of the last drawing.
     std::vector<RECT> others_;      ///< Frames of the windows to align with.
 

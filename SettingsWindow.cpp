@@ -382,6 +382,10 @@ std::vector<Page> BuildPages() {
         p.items.push_back(Toggle(L"Show alignment with other windows",
                                  L"A line where edges meet: dashed when close, solid when exact",
                                  {L"showAlignment"}));
+        p.items.push_back(Header(L"When it is released"));
+        p.items.push_back(Toggle(L"Snap to close edges",
+                                 L"Edges of the screen and of other windows; hold Ctrl to skip",
+                                 {L"snap"}));
         pages.push_back(std::move(p));
     }
     {
@@ -422,6 +426,7 @@ bool CurrentValue(const Config& c, const std::vector<std::wstring>& path) {
     const std::wstring& key = path.back();
     if (key == L"showGuides") return c.showGuides;
     if (key == L"showAlignment") return c.showAlignment;
+    if (key == L"snap") return c.snap;
     if (key == L"watchConfig") return c.watchConfig;
     if (key == L"logToFile") return c.logToFile;
     return false;

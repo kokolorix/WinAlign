@@ -23,7 +23,7 @@ constexpr COLORREF kAccent = RGB(28, 111, 232);   ///< Nearest side and exact al
 constexpr COLORREF kQuiet  = RGB(112, 112, 112);  ///< The farther sides.
 constexpr COLORREF kPaper  = RGB(255, 255, 255);  ///< Labels and the halo of the lines.
 
-constexpr int kToleranceDip = 8;  ///< An edge this close counts as nearly aligned.
+constexpr int kToleranceDip = 8;  ///< An edge this close counts as nearly aligned, and snaps.
 
 /// Reads what is actually visible of a window, without the invisible resize border.
 bool VisibleFrame(HWND window, RECT& frame) {
@@ -53,6 +53,14 @@ bool IsUserWindow(HWND window) {
     wchar_t name[32] = {};
     ::GetClassNameW(window, name, ARRAYSIZE(name));
     return ::lstrcmpW(name, L"Progman") != 0 && ::lstrcmpW(name, L"WorkerW") != 0;
+}
+
+/// Docked by Windows to a half or a quarter of the screen?
+bool IsArranged(HWND window) {
+    using Fn = BOOL(WINAPI*)(HWND);  // no import library has it
+    static const Fn isArranged = reinterpret_cast<Fn>(
+        reinterpret_cast<void*>(::GetProcAddress(::GetModuleHandleW(L"user32.dll"), "IsWindowArranged")));
+    return isArranged && isArranged(window);
 }
 
 }  // namespace
@@ -97,12 +105,48 @@ void GuideOverlay::ReleaseBuffer() {
     drawn_.clear();
 }
 
-void GuideOverlay::Begin(HWND window, bool align) {
+void GuideOverlay::Begin(HWND window, const GuideOptions& options) {
     if (!hwnd_) return;
     target_ = window;
-    align_ = align;
+    options_ = options;
     frame_ = RECT{};
+    if (!VisibleFrame(window, start_)) start_ = RECT{};
     Update();
+}
+
+void GuideOverlay::Snap() {
+    if (!target_ || !options_.snap || (::GetAsyncKeyState(VK_CONTROL) & 0x8000) ||
+        ::IsZoomed(target_) || ::IsIconic(target_) || IsArranged(target_)) {
+        return;
+    }
+    Update();  // the last step may not have been reported
+    if (!target_) return;
+
+    const Guides guides = ComputeGuides(frame_, area_, others_, Px(kToleranceDip));
+    const RECT to = ComputeSnap(start_, frame_, guides.aligns);
+    RECT window{};
+    if (::EqualRect(&to, &frame_) || !::GetWindowRect(target_, &window)) return;
+
+    // The window is larger than its visible frame by the invisible border.
+    window.left += to.left - frame_.left;
+    window.top += to.top - frame_.top;
+    window.right += to.right - frame_.right;
+    window.bottom += to.bottom - frame_.bottom;
+
+    const bool sameSize = to.right - to.left == frame_.right - frame_.left &&
+                          to.bottom - to.top == frame_.bottom - frame_.top;
+    // Asynchronous, so that a program that hangs does not block this one.
+    if (::SetWindowPos(target_, nullptr, window.left, window.top, window.right - window.left,
+                       window.bottom - window.top,
+                       SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS |
+                           (sameSize ? SWP_NOSIZE : 0))) {
+        WRITE_DEBUG_LOG(L"Window snapped",
+                        log::dformat(L"{}, {}, {}, {} -> {}, {}, {}, {}", frame_.left, frame_.top,
+                                     frame_.right, frame_.bottom, to.left, to.top, to.right,
+                                     to.bottom));
+    } else {
+        WRITE_WARNING_LOG(L"Window could not be snapped", log::dformat(L"error {}", ::GetLastError()));
+    }
 }
 
 void GuideOverlay::End() {
@@ -125,7 +169,10 @@ void GuideOverlay::Update() {
         End();
         return;
     }
-    Draw(ComputeGuides(frame, area_, others_, Px(kToleranceDip)), frame);
+    if (!options_.show) return;
+    Guides guides = ComputeGuides(frame, area_, others_, Px(kToleranceDip));
+    if (!options_.align) guides.aligns.clear();
+    Draw(guides, frame);
 }
 
 bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
@@ -138,6 +185,12 @@ bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
     dpi_ = DpiForPoint(POINT{area_.left, area_.top});
     const int width = area_.right - area_.left;
     const int height = area_.bottom - area_.top;
+
+    CollectWindows();
+    if (!options_.show) {
+        monitor_ = monitor;
+        return true;
+    }
 
     HDC screen = ::GetDC(nullptr);
     buffer_ = ::CreateCompatibleDC(screen);
@@ -160,8 +213,6 @@ bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
     ::FillRect(buffer_, &all, key);
     ::DeleteObject(key);
 
-    CollectWindows();
-
     // Directly behind the moving window.
     ::SetWindowPos(hwnd_, target_, area_.left, area_.top, width, height,
                    SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
@@ -171,7 +222,7 @@ bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
 
 void GuideOverlay::CollectWindows() {
     others_.clear();
-    if (!align_) return;
+    if (!options_.align && !options_.snap) return;
 
     // EnumWindows runs from top to bottom, so whatever could cover a window
     // has been seen before it. A window nobody can see is no help to align to.
@@ -276,6 +327,9 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
         int at = a.at - origin;
         // Just outside the edge, where the moving window does not hide it.
         if (a.kind == AlignKind::LowEdge) at -= line;
+        // The edges of the work area themselves: just inside, or it is not seen.
+        const int size = a.vertical ? area_.right - area_.left : area_.bottom - area_.top;
+        at = std::clamp(at, 0, std::max(0, size - line));
         DrawLine(!a.vertical, at, a.from - cross - Px(12), a.to - cross + Px(12), kAccent,
                  a.offset != 0);
     }

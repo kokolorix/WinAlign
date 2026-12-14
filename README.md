@@ -17,8 +17,8 @@
 WinAlign is a native Win32 application in C++20 with no runtime dependencies
 and no installer: one EXE that lives in the notification area.
 
-> **Status:** WinAlign draws guides while windows are moved. It does not move
-> anything itself yet: snapping and the grid are not implemented.
+> **Status:** WinAlign draws guides while windows are moved and snaps them when
+> they are released. A fixed grid is not implemented yet.
 
 ## Guides
 
@@ -27,12 +27,22 @@ While a window is moved or resized, WinAlign draws on the desktop right behind i
 - **Distances** to the four edges of the work area in pixels, the smaller one of
   each direction in blue.
 - **Position and size** next to the window.
-- **Alignment** with other visible windows: dashed when an edge or centre is
+- **Alignment** with the work area and other visible windows: dashed when an edge or centre is
   close, solid when it fits exactly.
 
-For windows of programs running as administrator, the guides only appear if
-WinAlign was started as administrator, too. Otherwise Windows does not report
-their movements.
+## Snapping
+
+When the window is released at a dashed line, i.e. at most 8 pixels off (at
+100 % scaling), WinAlign puts it exactly there. A moved window keeps its size;
+of a resized one only the dragged edges snap.
+
+Hold **Ctrl** while releasing to leave the window where it is. If Windows itself
+has docked or maximized it at the edge of the screen, WinAlign does not interfere.
+
+## Programs running as administrator
+
+For their windows, guides and snapping only work if WinAlign was started as
+administrator, too. Otherwise Windows does not report the movements.
 
 ## Use
 
@@ -51,6 +61,7 @@ the file by hand applies the changes right away.
 |---------------|---------|----------------------------------------------------------|
 | `showGuides` | `true` | Guides while a window is moved or resized |
 | `showAlignment` | `true` | Also alignment with other windows |
+| `snap` | `true` | Snap to close edges when the window is released |
 | `logToFile`   | `false` | Also write the log to a file next to the configuration   |
 | `watchConfig` | `true`  | Reload the configuration as soon as the file is saved    |
 

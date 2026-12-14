@@ -135,11 +135,11 @@ void AppController::ApplyConfig() {
     const Config& config = ConfigStore::Instance().current();
     log::SetFileLogging(config.logToFile);
 
-    if (!config.showGuides) {
-        EndMove();
+    if (!config.showGuides && !config.snap) {
+        EndMove(false);
         mover_.Stop();
     } else if (!mover_.Start(hwnd_)) {
-        WRITE_WARNING_LOG(L"Window movements cannot be watched, no guides",
+        WRITE_WARNING_LOG(L"Window movements cannot be watched, no guides and no snapping",
                           log::dformat(L"error {}", ::GetLastError()));
     }
 
@@ -174,14 +174,16 @@ void AppController::ReloadConfig(bool quiet) {
 
 void AppController::BeginMove(HWND window) {
     WRITE_DEBUG_LOG(L"Window movement started", log::Describe(window));
-    guides_.Begin(window, ConfigStore::Instance().current().showAlignment);
+    const Config& config = ConfigStore::Instance().current();
+    guides_.Begin(window, GuideOptions{config.showGuides, config.showAlignment, config.snap});
     ::SetTimer(hwnd_, kTimerMoveAlive, 250, nullptr);
 }
 
-void AppController::EndMove() {
+void AppController::EndMove(bool snap) {
     ::KillTimer(hwnd_, kTimerMoveAlive);
     if (!guides_.target()) return;
     WRITE_DEBUG_LOG(L"Window movement ended", log::Describe(guides_.target()));
+    if (snap) guides_.Snap();
     guides_.End();
 }
 
@@ -346,11 +348,11 @@ LRESULT AppController::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
         return 0;
 
     case WM_WALIGN_MOVEEND:
-        if (reinterpret_cast<HWND>(lParam) == guides_.target()) EndMove();
+        if (reinterpret_cast<HWND>(lParam) == guides_.target()) EndMove(true);
         return 0;
 
     case WM_TIMER:
-        if (wParam == kTimerMoveAlive && !MoveWatcher::IsMoving(guides_.target())) EndMove();
+        if (wParam == kTimerMoveAlive && !MoveWatcher::IsMoving(guides_.target())) EndMove(true);
         return 0;
 
     case WM_WALIGN_TRAY: {
