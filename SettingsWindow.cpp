@@ -374,6 +374,17 @@ std::vector<Page> BuildPages() {
     std::vector<Page> pages;
 
     {
+        Page p{L"Guides", 0xECC6, {}};
+        p.items.push_back(Header(L"While a window is moved or resized"));
+        p.items.push_back(Toggle(L"Show guides",
+                                 L"Distance to the edges of the screen, position and size",
+                                 {L"showGuides"}));
+        p.items.push_back(Toggle(L"Show alignment with other windows",
+                                 L"A line where edges meet: dashed when close, solid when exact",
+                                 {L"showAlignment"}));
+        pages.push_back(std::move(p));
+    }
+    {
         Page p{L"General", 0xE713, {}};
         p.items.push_back(Header(L"Configuration file"));
         p.items.push_back(Toggle(L"Reload when the file is saved",
@@ -409,6 +420,8 @@ std::vector<Page> BuildPages() {
 /// \return The switch behind \p path in \p c.
 bool CurrentValue(const Config& c, const std::vector<std::wstring>& path) {
     const std::wstring& key = path.back();
+    if (key == L"showGuides") return c.showGuides;
+    if (key == L"showAlignment") return c.showAlignment;
     if (key == L"watchConfig") return c.watchConfig;
     if (key == L"logToFile") return c.logToFile;
     return false;

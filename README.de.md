@@ -17,9 +17,19 @@
 WinAlign ist eine native Win32-Anwendung in C++20, ohne Laufzeitabhängigkeiten
 und ohne Installer: eine einzige EXE, die im Infobereich sitzt.
 
-> **Stand:** Das Grundgerüst steht – Tray-Icon, Einstellungsfenster,
-> Konfiguration, Logging, Versionierung, Dokumentation. Das Ausrichten der
-> Fenster selbst ist noch nicht umgesetzt.
+> **Stand:** WinAlign zeigt beim Bewegen von Fenstern Hilfslinien an. Es
+> verschiebt selbst noch nichts: Einrasten und Raster sind nicht umgesetzt.
+
+## Hilfslinien
+
+Solange ein Fenster verschoben oder in der Größe geändert wird, zeichnet
+WinAlign direkt dahinter auf den Desktop:
+
+- **Abstände** zu den vier Rändern des Arbeitsbereichs in Pixeln, der jeweils
+  kleinere pro Richtung in Blau.
+- **Position und Größe** am Fenster.
+- **Ausrichtung** an anderen sichtbaren Fenstern: gestrichelt, wenn eine Kante
+  oder Mitte nahe ist, durchgezogen, wenn sie genau passt.
 
 ## Bedienung
 
@@ -36,6 +46,8 @@ stehen; von Hand gespeicherte Änderungen wirken sofort.
 
 | Schlüssel     | Standard | Bedeutung                                                   |
 |---------------|----------|-------------------------------------------------------------|
+| `showGuides`  | `true`   | Hilfslinien beim Verschieben und bei Größenänderung         |
+| `showAlignment` | `true` | Zusätzlich die Ausrichtung an anderen Fenstern              |
 | `logToFile`   | `false`  | Log zusätzlich in eine Datei neben der Konfiguration        |
 | `watchConfig` | `true`   | Konfiguration neu laden, sobald die Datei gespeichert wird  |
 

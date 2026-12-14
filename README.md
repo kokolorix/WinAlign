@@ -17,9 +17,18 @@
 WinAlign is a native Win32 application in C++20 with no runtime dependencies
 and no installer: one EXE that lives in the notification area.
 
-> **Status:** the framework is in place - tray icon, settings window,
-> configuration, logging, versioning, documentation. Aligning windows itself is
-> not implemented yet.
+> **Status:** WinAlign draws guides while windows are moved. It does not move
+> anything itself yet: snapping and the grid are not implemented.
+
+## Guides
+
+While a window is moved or resized, WinAlign draws on the desktop right behind it:
+
+- **Distances** to the four edges of the work area in pixels, the smaller one of
+  each direction in blue.
+- **Position and size** next to the window.
+- **Alignment** with other visible windows: dashed when an edge or centre is
+  close, solid when it fits exactly.
 
 ## Use
 
@@ -36,6 +45,8 @@ the file by hand applies the changes right away.
 
 | Key           | Default | Meaning                                                  |
 |---------------|---------|----------------------------------------------------------|
+| `showGuides` | `true` | Guides while a window is moved or resized |
+| `showAlignment` | `true` | Also alignment with other windows |
 | `logToFile`   | `false` | Also write the log to a file next to the configuration   |
 | `watchConfig` | `true`  | Reload the configuration as soon as the file is saved    |
 

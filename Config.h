@@ -11,6 +11,8 @@ namespace walign {
 
 /// The complete user configuration.
 struct Config {
+    bool showGuides = true;   ///< Draw guides while a window is moved or resized.
+    bool showAlignment = true;///< Also show alignment with other windows.
     bool logToFile = false;   ///< Also write the debug log to \c %APPDATA%\\WinAlign\\WinAlign.exe-Debug.log.
     bool watchConfig = true;  ///< Reload automatically as soon as the file is saved.
 

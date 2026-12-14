@@ -1,14 +1,17 @@
 # WinAlign
 
 WinAlign soll Fenster an einem Raster oder aneinander ausrichten, mit Maus,
-Touch oder Tastatur. Bisher steht das Grundgerüst; das Ausrichten selbst ist
-noch nicht umgesetzt.
+Touch oder Tastatur. Bisher zeigt es beim Bewegen eines Fensters Hilfslinien;
+Einrasten und Raster sind noch nicht umgesetzt.
 
 ## Aufbau
 
 | Baustein | Aufgabe |
 |----------|---------|
 | walign::AppController | Unsichtbares Steuerfenster: Tray-Icon, Menü, Konfiguration |
+| walign::MoveWatcher   | WinEvent-Hook: meldet Beginn, Schritte und Ende einer Bewegung |
+| GuideGeometry.h       | Berechnet Abstände und Ausrichtung, ohne zu zeichnen |
+| walign::GuideOverlay  | Zeichnet die Hilfslinien direkt hinter dem bewegten Fenster |
 | walign::ConfigStore   | Liest und schreibt `%%APPDATA%\WinAlign\config.jsonc` |
 | walign::ConfigWatcher | Meldet gespeicherte Änderungen der Konfigurationsdatei |
 | SettingsWindow.h      | Einstellungsfenster im Stil von Windows 11 (Direct2D) |

@@ -7,6 +7,8 @@
 
 #include "Common.h"
 #include "ConfigWatcher.h"
+#include "GuideOverlay.h"
+#include "MoveWatcher.h"
 
 namespace walign {
 
@@ -63,6 +65,9 @@ private:
     /// Puts the loaded configuration into effect.
     void ApplyConfig();
 
+    void BeginMove(HWND window);
+    void EndMove();
+
     void OpenLogFile();
     void ShowAbout();
 
@@ -73,6 +78,8 @@ private:
     UINT          taskbarCreatedMsg_ = 0;   ///< Broadcast of a restarted Explorer.
     ULONGLONG     quietReloadUntil_ = 0;    ///< Until then a file change is our own echo.
     ConfigWatcher watcher_;                 ///< Reports saves of the configuration file.
+    MoveWatcher   mover_;                   ///< Reports window movements.
+    GuideOverlay  guides_;                  ///< Draws the guides.
 };
 
 }  // namespace walign
