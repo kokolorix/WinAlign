@@ -51,6 +51,9 @@ void AddAligns(const Span& w, const Span& area, const std::vector<RECT>& others,
             best = {x, kind, at, std::min(w.crossLo, o.crossLo), std::max(w.crossHi, o.crossHi), offset};
             found = true;
         };
+        // The work area first: at the same offset it wins over another window.
+        if (kind == AlignKind::LowEdge) consider(area.lo, area);
+        if (kind == AlignKind::HighEdge) consider(area.hi, area);
         for (const RECT& r : others) {
             const Span o = Along(r, x);
             if (kind == AlignKind::Centre) {
@@ -82,6 +85,44 @@ Guides ComputeGuides(const RECT& moving, const RECT& area, const std::vector<REC
         AddAligns(w, a, others, x, tolerance, out);
     }
     return out;
+}
+
+RECT ComputeSnap(const RECT& start, const RECT& now, const std::vector<AlignLine>& aligns) {
+    if (::EqualRect(&start, &now)) return now;
+
+    const bool left = start.left != now.left;
+    const bool right = start.right != now.right;
+    const bool top = start.top != now.top;
+    const bool bottom = start.bottom != now.bottom;
+    const bool moved = (left && right) || (top && bottom);
+
+    RECT snapped = now;
+    if (!moved) {
+        for (const AlignLine& a : aligns) {
+            if (a.kind == AlignKind::LowEdge) {
+                if (a.vertical && left) snapped.left = a.at;
+                if (!a.vertical && top) snapped.top = a.at;
+            } else if (a.kind == AlignKind::HighEdge) {
+                if (a.vertical && right) snapped.right = a.at;
+                if (!a.vertical && bottom) snapped.bottom = a.at;
+            }
+        }
+        return snapped;
+    }
+
+    for (const bool x : {true, false}) {
+        const AlignLine* best = nullptr;
+        for (const AlignLine& a : aligns) {
+            if (a.vertical == x && (!best || a.offset < best->offset)) best = &a;
+        }
+        if (!best) continue;
+        const Span w = Along(now, x);
+        const int edge = best->kind == AlignKind::LowEdge    ? w.lo
+                         : best->kind == AlignKind::HighEdge ? w.hi
+                                                             : w.centre();
+        ::OffsetRect(&snapped, x ? best->at - edge : 0, x ? 0 : best->at - edge);
+    }
+    return snapped;
 }
 
 }  // namespace walign

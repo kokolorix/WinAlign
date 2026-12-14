@@ -17,8 +17,8 @@
 WinAlign ist eine native Win32-Anwendung in C++20, ohne Laufzeitabhängigkeiten
 und ohne Installer: eine einzige EXE, die im Infobereich sitzt.
 
-> **Stand:** WinAlign zeigt beim Bewegen von Fenstern Hilfslinien an. Es
-> verschiebt selbst noch nichts: Einrasten und Raster sind nicht umgesetzt.
+> **Stand:** WinAlign zeigt beim Bewegen von Fenstern Hilfslinien an und
+> rastet sie beim Loslassen ein. Ein festes Raster ist noch nicht umgesetzt.
 
 ## Hilfslinien
 
@@ -28,12 +28,25 @@ WinAlign direkt dahinter auf den Desktop:
 - **Abstände** zu den vier Rändern des Arbeitsbereichs in Pixeln, der jeweils
   kleinere pro Richtung in Blau.
 - **Position und Größe** am Fenster.
-- **Ausrichtung** an anderen sichtbaren Fenstern: gestrichelt, wenn eine Kante
+- **Ausrichtung** am Arbeitsbereich und an anderen sichtbaren Fenstern: gestrichelt, wenn eine Kante
   oder Mitte nahe ist, durchgezogen, wenn sie genau passt.
 
-Bei Fenstern von Programmen, die als Administrator laufen, erscheinen die
-Hilfslinien nur, wenn auch WinAlign als Administrator gestartet wurde. Windows
-meldet deren Bewegungen sonst nicht.
+## Einrasten
+
+Wird das Fenster an einer gestrichelten Linie losgelassen, also höchstens
+8 Pixel daneben (bei 100 % Skalierung), setzt WinAlign es genau darauf. Beim
+Verschieben bleibt die Größe gleich, bei einer Größenänderung rasten nur die
+gezogenen Kanten ein.
+
+Mit gedrückter **Strg-Taste** beim Loslassen bleibt das Fenster, wo es ist. Hat
+Windows es am Bildschirmrand selbst angedockt oder maximiert, greift WinAlign
+nicht ein.
+
+## Programme mit Administratorrechten
+
+Bei deren Fenstern funktionieren Hilfslinien und Einrasten nur, wenn auch
+WinAlign als Administrator gestartet wurde. Windows meldet die Bewegungen sonst
+nicht.
 
 ## Bedienung
 
@@ -52,6 +65,7 @@ stehen; von Hand gespeicherte Änderungen wirken sofort.
 |---------------|----------|-------------------------------------------------------------|
 | `showGuides`  | `true`   | Hilfslinien beim Verschieben und bei Größenänderung         |
 | `showAlignment` | `true` | Zusätzlich die Ausrichtung an anderen Fenstern              |
+| `snap`        | `true`   | Beim Loslassen an nahen Kanten einrasten                    |
 | `logToFile`   | `false`  | Log zusätzlich in eine Datei neben der Konfiguration        |
 | `watchConfig` | `true`   | Konfiguration neu laden, sobald die Datei gespeichert wird  |
 

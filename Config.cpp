@@ -37,6 +37,10 @@ constexpr const char* kTemplate =
     "  // when it is close, solid when it fits exactly.\n"
     "  \"showAlignment\": true,\n"
     "\n"
+    "  // When the window is released close to such a line, put it exactly there.\n"
+    "  // Hold Ctrl while releasing it to leave it where it is.\n"
+    "  \"snap\": true,\n"
+    "\n"
     "  // Write the debug log to WinAlign.exe-Debug.log next to this file. The log always\n"
     "  // goes to the debugger output; this adds the file (rotated at 8 MB).\n"
     "  \"logToFile\": false,\n"
@@ -216,6 +220,7 @@ bool ConfigStore::ParseInto(const std::wstring& text, Config& out) {
 
     out.showGuides = root.boolean(L"showGuides", true);
     out.showAlignment = root.boolean(L"showAlignment", true);
+    out.snap = root.boolean(L"snap", true);
     out.logToFile = root.boolean(L"logToFile", false);
     out.watchConfig = root.boolean(L"watchConfig", true);
     return true;

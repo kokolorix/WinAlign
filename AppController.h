@@ -66,7 +66,7 @@ private:
     void ApplyConfig();
 
     void BeginMove(HWND window);
-    void EndMove();
+    void EndMove(bool snap);
 
     void OpenLogFile();
     void ShowAbout();

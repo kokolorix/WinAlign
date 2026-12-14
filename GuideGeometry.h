@@ -49,4 +49,20 @@ struct Guides {
 Guides ComputeGuides(const RECT& moving, const RECT& area, const std::vector<RECT>& others,
                      int tolerance);
 
+/**
+ * \brief Computes where a window snaps to when the movement ends.
+ *
+ * A moved window keeps its size and takes the closest alignment of each axis.
+ * Of a resized window only the sides that were dragged go to their alignment.
+ * The two are told apart by the frames: resizing never changes both the left
+ * and the right, or both the top and the bottom side.
+ *
+ * \param start  Visible frame when the movement began.
+ * \param now    Visible frame at its end.
+ * \param aligns The alignments of \p now, see \ref ComputeGuides.
+ * \return The frame to snap to; \p now if there is nothing to do, also when
+ *         the movement was cancelled, i.e. \p now equals \p start.
+ */
+RECT ComputeSnap(const RECT& start, const RECT& now, const std::vector<AlignLine>& aligns);
+
 }  // namespace walign
