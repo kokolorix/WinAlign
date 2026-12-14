@@ -31,6 +31,10 @@ WinAlign direkt dahinter auf den Desktop:
 - **Ausrichtung** an anderen sichtbaren Fenstern: gestrichelt, wenn eine Kante
   oder Mitte nahe ist, durchgezogen, wenn sie genau passt.
 
+Bei Fenstern von Programmen, die als Administrator laufen, erscheinen die
+Hilfslinien nur, wenn auch WinAlign als Administrator gestartet wurde. Windows
+meldet deren Bewegungen sonst nicht.
+
 ## Bedienung
 
 - **Doppelklick auf das Tray-Icon:** Einstellungsfenster.

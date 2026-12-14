@@ -30,6 +30,10 @@ While a window is moved or resized, WinAlign draws on the desktop right behind i
 - **Alignment** with other visible windows: dashed when an edge or centre is
   close, solid when it fits exactly.
 
+For windows of programs running as administrator, the guides only appear if
+WinAlign was started as administrator, too. Otherwise Windows does not report
+their movements.
+
 ## Use
 
 - **Double click on the tray icon:** settings window.
