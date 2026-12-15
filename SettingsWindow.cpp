@@ -315,7 +315,7 @@ enum class Kind {
 };
 
 /// Actions of \ref Kind::Action cards.
-enum class ActionId { None, OpenFile, OpenLog, OpenLogFolder, About };
+enum class ActionId { None, OpenFile, OpenLog, OpenLogFolder, About, Exit };
 
 /// One card (or heading) of a page.
 struct Item {
@@ -397,6 +397,10 @@ std::vector<Page> BuildPages() {
         p.items.push_back(Action(L"Open the configuration file",
                                  L"Everything on these pages lives there, with comments on every setting",
                                  ActionId::OpenFile, L"Open file"));
+        p.items.push_back(Header(L"Application"));
+        p.items.push_back(Action(L"Exit WinAlign",
+                                 L"No more guides and no snapping until it is started again",
+                                 ActionId::Exit, L"Exit"));
         pages.push_back(std::move(p));
     }
     {
@@ -804,6 +808,10 @@ void SettingsWindow::RunAction(ActionId action) {
         break;
     case ActionId::About:
         ::PostMessageW(controller_, WM_COMMAND, kCmdAbout, 0);
+        break;
+    // The same as Exit in the tray menu.
+    case ActionId::Exit:
+        ::PostMessageW(controller_, WM_COMMAND, kCmdExit, 0);
         break;
     default:
         break;
