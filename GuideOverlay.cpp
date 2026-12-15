@@ -171,7 +171,11 @@ void GuideOverlay::Update() {
     }
     if (!options_.draws()) return;
     Guides guides = ComputeGuides(frame, area_, others_, Px(kToleranceDip));
-    if (!options_.align) guides.aligns.clear();
+    // A centre alignment runs through the middle of the window, across the
+    // whole screen when it is the work area's: it belongs to the crosshair.
+    std::erase_if(guides.aligns, [this](const AlignLine& a) {
+        return a.kind == AlignKind::Centre ? !options_.crosshair : !options_.align;
+    });
     if (!options_.crosshair) guides.distances.clear();
     Draw(guides, frame);
 }
@@ -223,7 +227,7 @@ bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
 
 void GuideOverlay::CollectWindows() {
     others_.clear();
-    if (!options_.align && !options_.snap) return;
+    if (!options_.draws() && !options_.snap) return;
 
     // EnumWindows runs from top to bottom, so whatever could cover a window
     // has been seen before it. A window nobody can see is no help to align to.
