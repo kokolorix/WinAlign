@@ -107,7 +107,8 @@ private:
     void Erase(Layer& layer);
     void DrawLine(Layer& layer, bool horizontal, int at, int from, int to, COLORREF color,
                   LineStyle style);
-    void DrawLabel(Layer& layer, const std::wstring& text, POINT centre, COLORREF color);
+    void DrawLabel(Layer& layer, const std::wstring& text, POINT centre, COLORREF color,
+                   bool filled);
     SIZE LabelSize(const std::wstring& text) const;
     std::wstring Amount(int pixels, int total) const;
     void Fill(Layer& layer, RECT r, COLORREF color);
@@ -127,7 +128,7 @@ private:
     std::vector<RECT> others_;      ///< Frames of the windows to align with.
 
     HFONT    font_ = nullptr;       ///< Label font for \ref dpi_, in both buffers.
-    COLORREF core_ = RGB(0, 0, 0);  ///< Middle of the lines: white in dark mode, black in light.
+    COLORREF core_ = RGB(0, 0, 0);  ///< Middle of the lines and label background: white in dark mode, black in light.
 };
 
 }  // namespace walign

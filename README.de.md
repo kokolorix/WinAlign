@@ -26,7 +26,7 @@ Solange ein Fenster verschoben oder in der Größe geändert wird, zeichnet
 WinAlign direkt dahinter auf den Desktop:
 
 - **Abstände** zu den vier Rändern des Arbeitsbereichs in Pixeln, der jeweils
-  kleinere pro Richtung in Blau.
+  kleinere pro Richtung mit gefüllter Beschriftung.
 - **Position und Größe** am Fenster.
 - **Ausrichtung** am Arbeitsbereich und an anderen sichtbaren Fenstern: gestrichelt, wenn eine Kante
   oder Mitte nahe ist, durchgezogen, wenn sie genau passt.

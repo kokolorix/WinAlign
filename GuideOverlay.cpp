@@ -20,8 +20,6 @@ namespace {
 constexpr const wchar_t* kClassName = L"WinAlignGuides";
 
 constexpr COLORREF kKey    = RGB(1, 2, 3);        ///< Transparent.
-constexpr COLORREF kQuiet  = RGB(112, 112, 112);  ///< The farther sides.
-constexpr COLORREF kPaper  = RGB(255, 255, 255);  ///< Background of the labels.
 
 /// A colour that can be drawn: the key colour itself would be transparent.
 COLORREF Visible(COLORREF c) {
@@ -359,7 +357,8 @@ std::wstring GuideOverlay::Amount(int pixels, int total) const {
     return text + L"%";
 }
 
-void GuideOverlay::DrawLabel(Layer& layer, const std::wstring& text, POINT centre, COLORREF color) {
+void GuideOverlay::DrawLabel(Layer& layer, const std::wstring& text, POINT centre, COLORREF color,
+                             bool filled) {
     const SIZE size = LabelSize(text);
     const int maxX = std::max(0, static_cast<int>(area_.right - area_.left - size.cx));
     const int maxY = std::max(0, static_cast<int>(area_.bottom - area_.top - size.cy));
@@ -373,13 +372,13 @@ void GuideOverlay::DrawLabel(Layer& layer, const std::wstring& text, POINT centr
     HDC dc = layer.buffer;
     const HGDIOBJ brush = ::SelectObject(dc, ::GetStockObject(DC_BRUSH));
     const HGDIOBJ pen = ::SelectObject(dc, ::GetStockObject(DC_PEN));
-    ::SetDCBrushColor(dc, kPaper);
+    ::SetDCBrushColor(dc, filled ? color : core_);
     ::SetDCPenColor(dc, color);
     ::RoundRect(dc, r.left, r.top, r.right, r.bottom, Px(8), Px(8));
     ::SelectObject(dc, pen);
     ::SelectObject(dc, brush);
 
-    ::SetTextColor(dc, color);
+    ::SetTextColor(dc, filled ? core_ : color);
     ::DrawTextW(dc, text.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 }
 
@@ -423,7 +422,7 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
     for (const DistanceLine& d : guides.distances) {
         const int origin = d.horizontal ? area_.left : area_.top;
         const int cross = d.horizontal ? area_.top : area_.left;
-        const COLORREF color = d.nearest ? accent : kQuiet;
+        const COLORREF color = accent;
         const int at = d.at - cross;
         const int from = d.from - origin;
         const int to = d.to - origin;
@@ -456,7 +455,8 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
                 centre.x = window.left - size.cx;
             }
         }
-        DrawLabel(crosshair_, text, centre, d.nearest ? accent : kQuiet);
+        // The nearer side of each direction: filled, the farther one outlined.
+        DrawLabel(crosshair_, text, centre, accent, d.nearest);
     }
 
     // Position and size, under the lower left corner or above the upper one.
@@ -468,7 +468,7 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
         const int gap = Px(8);
         int y = window.bottom + gap + size.cy / 2;
         if (y + size.cy / 2 > areaH) y = window.top - gap - size.cy / 2;
-        if (y - size.cy / 2 >= 0) DrawLabel(crosshair_, info, POINT{window.left + size.cx / 2, y}, accent);
+        if (y - size.cy / 2 >= 0) DrawLabel(crosshair_, info, POINT{window.left + size.cx / 2, y}, accent, false);
     }
 
     for (Layer* layer : {&edges_, &crosshair_}) {

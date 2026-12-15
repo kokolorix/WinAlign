@@ -25,7 +25,7 @@ and no installer: one EXE that lives in the notification area.
 While a window is moved or resized, WinAlign draws on the desktop right behind it:
 
 - **Distances** to the four edges of the work area in pixels, the smaller one of
-  each direction in blue.
+  each direction with a filled label.
 - **Position and size** next to the window.
 - **Alignment** with the work area and other visible windows: dashed when an edge or centre is
   close, solid when it fits exactly.
