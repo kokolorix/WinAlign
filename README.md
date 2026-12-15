@@ -36,7 +36,8 @@ off independently of each other.
 
 ## Snapping
 
-When the window is released at a dashed line, i.e. at most 8 pixels off (at
+When the window is released at a dashed line, i.e. at most 8 pixels (set with
+`edges.tolerance`) off (at
 100 % scaling), WinAlign puts it exactly there. A moved window keeps its size;
 of a resized one only the dragged edges snap.
 
@@ -67,6 +68,14 @@ the file by hand applies the changes right away.
 |---------------|---------|----------------------------------------------------------|
 | `showGuides` | `true` | Crosshair: distances, position and size while a window is moved or resized |
 | `showAlignment` | `true` | Edges: alignment lines with the work area and other windows |
+| `crosshair.color` | `"#1C6FE8"` | Colour of the crosshair |
+| `crosshair.opacity` | `100` | Opacity of the crosshair in percent (10-100) |
+| `crosshair.style` | `"solid"` | Line style: `solid`, `dashed` or `dotted` |
+| `crosshair.units` | `"px"` | Distances, position and size in `px` or `percent` of the work area |
+| `edges.color` | `"#1C6FE8"` | Colour of the edges |
+| `edges.opacity` | `100` | Opacity of the edges in percent (10-100) |
+| `edges.style` | `"auto"` | `auto` (dashed when close, solid when exact), `solid`, `dashed`, `dotted` |
+| `edges.tolerance` | `8` | How close an edge counts as aligned and snaps (pixels at 100 %, 0-50) |
 | `snap` | `true` | Snap to close edges when the window is released |
 | `logToFile`   | `false` | Also write the log to a file next to the configuration   |
 | `watchConfig` | `true`  | Reload the configuration as soon as the file is saved    |

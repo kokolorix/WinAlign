@@ -10,6 +10,9 @@
 #include <shlobj.h>
 #include <shellapi.h>
 
+#include <algorithm>
+#include <cmath>
+
 #include "Json.h"
 #include "JsonEdit.h"
 
@@ -39,6 +42,26 @@ constexpr const char* kTemplate =
     "  // is close, solid when it fits exactly. Independent of the crosshair.\n"
     "  \"showAlignment\": true,\n"
     "\n"
+    "  // Look of the crosshair. color: \"#RRGGBB\"; opacity: 10 to 100 (percent);\n"
+    "  // style: \"solid\", \"dashed\" or \"dotted\"; units of the distances,\n"
+    "  // position and size: \"px\" or \"percent\" of the work area.\n"
+    "  \"crosshair\": {\n"
+    "    \"color\": \"#1C6FE8\",\n"
+    "    \"opacity\": 100,\n"
+    "    \"style\": \"solid\",\n"
+    "    \"units\": \"px\",\n"
+    "  },\n"
+    "\n"
+    "  // Look of the edges, as above; style \"auto\" is dashed while an edge is\n"
+    "  // close and solid when it fits exactly. tolerance: how close an edge has to\n"
+    "  // be to count as aligned and to snap, in pixels at 100 % scaling (0 to 50).\n"
+    "  \"edges\": {\n"
+    "    \"color\": \"#1C6FE8\",\n"
+    "    \"opacity\": 100,\n"
+    "    \"style\": \"auto\",\n"
+    "    \"tolerance\": 8,\n"
+    "  },\n"
+    "\n"
     "  // When the window is released close to such a line, put it exactly there.\n"
     "  // Hold Ctrl while releasing it to leave it where it is.\n"
     "  \"snap\": true,\n"
@@ -52,6 +75,48 @@ constexpr const char* kTemplate =
     "  \"watchConfig\": true,\n"
     "\n"
     "}\n";
+
+/**
+ * \brief Reads a colour written as \c "#RRGGBB".
+ * \param text     The text from the file.
+ * \param fallback Returned if \p text is not such a colour.
+ * \return The colour.
+ */
+COLORREF ParseColor(const std::wstring& text, COLORREF fallback) {
+    if (text.size() != 7 || text[0] != L'#') return fallback;
+    unsigned value = 0;
+    for (size_t i = 1; i < text.size(); ++i) {
+        const wchar_t c = text[i];
+        unsigned digit = 0;
+        if (c >= L'0' && c <= L'9') digit = c - L'0';
+        else if (c >= L'a' && c <= L'f') digit = c - L'a' + 10;
+        else if (c >= L'A' && c <= L'F') digit = c - L'A' + 10;
+        else return fallback;
+        value = value * 16 + digit;
+    }
+    return RGB((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF);
+}
+
+/**
+ * \brief Reads \c color, \c opacity and \c style of one kind of guide.
+ * \param object   The \c "crosshair" or \c "edges" object.
+ * \param fallback Defaults for missing or unusable values.
+ * \param autoOk   \c true if \c "auto" is a valid style.
+ * \return The look.
+ */
+LineLook ReadLook(const json::Value& object, const LineLook& fallback, bool autoOk) {
+    LineLook look;
+    look.color = ParseColor(object.text(L"color"), fallback.color);
+    look.opacity = std::clamp(
+        static_cast<int>(std::lround(object.number(L"opacity", fallback.opacity))), 10, 100);
+    const std::wstring style = object.text(L"style");
+    look.style = style == L"solid"            ? LineStyle::Solid
+                 : style == L"dashed"         ? LineStyle::Dashed
+                 : style == L"dotted"         ? LineStyle::Dotted
+                 : style == L"auto" && autoOk ? LineStyle::Auto
+                                              : fallback.style;
+    return look;
+}
 
 /**
  * \brief Converts UTF-8 bytes into a \c std::wstring.
@@ -222,6 +287,18 @@ bool ConfigStore::ParseInto(const std::wstring& text, Config& out) {
 
     out.showGuides = root.boolean(L"showGuides", true);
     out.showAlignment = root.boolean(L"showAlignment", true);
+
+    const json::Value empty = json::Value::MakeObject({});
+    const json::Value* crosshair = root.find(L"crosshair");
+    if (!crosshair || !crosshair->is(json::Value::Type::Object)) crosshair = &empty;
+    out.crosshair = ReadLook(*crosshair, Config{}.crosshair, false);
+    out.percent = crosshair->text(L"units", L"px") == L"percent";
+
+    const json::Value* edges = root.find(L"edges");
+    if (!edges || !edges->is(json::Value::Type::Object)) edges = &empty;
+    out.edges = ReadLook(*edges, Config{}.edges, true);
+    out.toleranceDip = std::clamp(
+        static_cast<int>(std::lround(edges->number(L"tolerance", Config{}.toleranceDip))), 0, 50);
     out.snap = root.boolean(L"snap", true);
     out.logToFile = root.boolean(L"logToFile", false);
     out.watchConfig = root.boolean(L"watchConfig", true);

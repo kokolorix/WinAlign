@@ -9,10 +9,29 @@
 
 namespace walign {
 
+/// How a guide line is drawn.
+enum class LineStyle {
+    Auto,    ///< Edges only: dashed while an alignment is close, solid when it is exact.
+    Solid,   ///< Solid.
+    Dashed,  ///< Dashed.
+    Dotted,  ///< Dotted.
+};
+
+/// Colour, opacity and style of one kind of guide.
+struct LineLook {
+    COLORREF  color = RGB(28, 111, 232);  ///< Colour of the lines and labels.
+    int       opacity = 100;              ///< 10 to 100 percent.
+    LineStyle style = LineStyle::Solid;   ///< Line style.
+};
+
 /// The complete user configuration.
 struct Config {
     bool showGuides = true;   ///< Crosshair: distances to the work area, position and size.
     bool showAlignment = true;///< Edges: alignment lines with the work area and other windows.
+    LineLook crosshair;       ///< Look of the crosshair, \c "crosshair" in the file.
+    bool     percent = false; ///< Distances, position and size in percent of the work area.
+    LineLook edges{RGB(28, 111, 232), 100, LineStyle::Auto};  ///< Look of the edges, \c "edges".
+    int      toleranceDip = 8;///< An edge this close counts as aligned, and snaps (0 to 50).
     bool snap = true;         ///< Snap a window to a close edge when the movement ends.
     bool logToFile = false;   ///< Also write the debug log to \c %APPDATA%\\WinAlign\\WinAlign.exe-Debug.log.
     bool watchConfig = true;  ///< Reload automatically as soon as the file is saved.

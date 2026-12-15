@@ -203,7 +203,15 @@ void AppController::ReloadConfig(bool quiet) {
 void AppController::BeginMove(HWND window) {
     WRITE_DEBUG_LOG(L"Window movement started", log::Describe(window));
     const Config& config = ConfigStore::Instance().current();
-    guides_.Begin(window, GuideOptions{config.showGuides, config.showAlignment, config.snap});
+    GuideOptions options;
+    options.crosshair = config.showGuides;
+    options.align = config.showAlignment;
+    options.snap = config.snap;
+    options.crosshairLook = config.crosshair;
+    options.edgeLook = config.edges;
+    options.percent = config.percent;
+    options.toleranceDip = config.toleranceDip;
+    guides_.Begin(window, options);
     ::SetTimer(hwnd_, kTimerMoveAlive, 250, nullptr);
 }
 

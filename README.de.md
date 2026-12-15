@@ -38,7 +38,7 @@ unabhängig voneinander ein- und ausschalten.
 ## Einrasten
 
 Wird das Fenster an einer gestrichelten Linie losgelassen, also höchstens
-8 Pixel daneben (bei 100 % Skalierung), setzt WinAlign es genau darauf. Beim
+8 Pixel (einstellbar mit `edges.tolerance`) daneben (bei 100 % Skalierung), setzt WinAlign es genau darauf. Beim
 Verschieben bleibt die Größe gleich, bei einer Größenänderung rasten nur die
 gezogenen Kanten ein.
 
@@ -71,6 +71,14 @@ stehen; von Hand gespeicherte Änderungen wirken sofort.
 |---------------|----------|-------------------------------------------------------------|
 | `showGuides`  | `true`   | Fadenkreuz: Abstände, Position und Größe beim Verschieben   |
 | `showAlignment` | `true` | Kanten: Ausrichtung am Arbeitsbereich und anderen Fenstern  |
+| `crosshair.color` | `"#1C6FE8"` | Farbe des Fadenkreuzes                                  |
+| `crosshair.opacity` | `100` | Deckung des Fadenkreuzes in Prozent (10–100)                |
+| `crosshair.style` | `"solid"` | Linienstil: `solid`, `dashed` oder `dotted`             |
+| `crosshair.units` | `"px"` | Abstände, Position und Größe in `px` oder `percent` des Arbeitsbereichs |
+| `edges.color` | `"#1C6FE8"` | Farbe der Kanten                                            |
+| `edges.opacity` | `100`  | Deckung der Kanten in Prozent (10–100)                      |
+| `edges.style` | `"auto"` | `auto` (nah gestrichelt, genau durchgezogen), `solid`, `dashed`, `dotted` |
+| `edges.tolerance` | `8`  | Ab diesem Abstand gilt eine Kante als ausgerichtet und rastet ein (Pixel bei 100 %, 0–50) |
 | `snap`        | `true`   | Beim Loslassen an nahen Kanten einrasten                    |
 | `logToFile`   | `false`  | Log zusätzlich in eine Datei neben der Konfiguration        |
 | `watchConfig` | `true`   | Konfiguration neu laden, sobald die Datei gespeichert wird  |
