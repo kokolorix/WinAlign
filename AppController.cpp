@@ -31,6 +31,12 @@ constexpr UINT_PTR kTimerMoveAlive = 1;
 /// How long after a change from the settings window the watcher's report counts as its echo.
 constexpr ULONGLONG kQuietReloadMs = 2000;
 
+/// Registered message with which a second instance asks for the settings window.
+UINT ShowSettingsMessage() {
+    static const UINT msg = ::RegisterWindowMessageW(L"WinAlign.ShowSettings");
+    return msg;
+}
+
 }  // namespace
 
 AppController& AppController::Instance() {
@@ -84,6 +90,13 @@ bool AppController::Init(HINSTANCE instance) {
                           log::dformat(L"error {}", ::GetLastError()));
     }
 
+    // A second instance started with /settings asks for the settings window.
+    // Let it through even when we run elevated and it does not - this message
+    // only, not WM_COMMAND, which could end the program.
+    if (ShowSettingsMessage() != 0) {
+        ::ChangeWindowMessageFilterEx(hwnd_, ShowSettingsMessage(), MSGFLT_ALLOW, nullptr);
+    }
+
     if (!guides_.Create(instance)) {
         WRITE_WARNING_LOG(L"Guide window could not be created",
                           log::dformat(L"error {}", ::GetLastError()));
@@ -120,6 +133,21 @@ void AppController::Shutdown() {
     if (appIcon_)  { ::DestroyIcon(appIcon_);  appIcon_ = nullptr; }
 }
 
+void AppController::ShowSettings() {
+    if (hwnd_) ::PostMessageW(hwnd_, WM_COMMAND, kCmdSettings, 0);
+}
+
+bool AppController::ShowSettingsOfRunningInstance() {
+    const HWND other = ::FindWindowW(kClassName, nullptr);
+    if (!other || ShowSettingsMessage() == 0) return false;
+    // Only the foreground process may hand the foreground on; that is us,
+    // just started from the command line or a shortcut.
+    DWORD pid = 0;
+    ::GetWindowThreadProcessId(other, &pid);
+    if (pid) ::AllowSetForegroundWindow(pid);
+    return ::PostMessageW(other, ShowSettingsMessage(), 0, 0) != FALSE;
+}
+
 int AppController::RunMessageLoop() {
     MSG msg;
     while (::GetMessageW(&msg, nullptr, 0, 0) > 0) {
@@ -134,8 +162,9 @@ int AppController::RunMessageLoop() {
 void AppController::ApplyConfig() {
     const Config& config = ConfigStore::Instance().current();
     log::SetFileLogging(config.logToFile);
+    darkmode::SetMode(config.theme);
 
-    if (!config.showGuides && !config.snap) {
+    if (!config.showGuides && !config.showAlignment && !config.snap) {
         EndMove(false);
         mover_.Stop();
     } else if (!mover_.Start(hwnd_)) {
@@ -175,7 +204,16 @@ void AppController::ReloadConfig(bool quiet) {
 void AppController::BeginMove(HWND window) {
     WRITE_DEBUG_LOG(L"Window movement started", log::Describe(window));
     const Config& config = ConfigStore::Instance().current();
-    guides_.Begin(window, GuideOptions{config.showGuides, config.showAlignment, config.snap});
+    GuideOptions options;
+    options.crosshair = config.showGuides;
+    options.align = config.showAlignment;
+    options.snap = config.snap;
+    options.crosshairLook = config.crosshair;
+    options.edgeLook = config.edges;
+    options.labels = config.labels;
+    options.percent = config.percent;
+    options.toleranceDip = config.toleranceDip;
+    guides_.Begin(window, options);
     ::SetTimer(hwnd_, kTimerMoveAlive, 250, nullptr);
 }
 
@@ -321,6 +359,11 @@ LRESULT AppController::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
     if (taskbarCreatedMsg_ != 0 && msg == taskbarCreatedMsg_) {
         WRITE_INFO_LOG(L"Taskbar recreated, adding the tray icon again");
         AddTrayIcon();
+        return 0;
+    }
+    if (ShowSettingsMessage() != 0 && msg == ShowSettingsMessage()) {
+        WRITE_DEBUG_LOG(L"Settings window requested by another instance");
+        HandleCommand(kCmdSettings);
         return 0;
     }
 

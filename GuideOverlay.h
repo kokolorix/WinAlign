@@ -6,25 +6,36 @@
 #pragma once
 
 #include "Common.h"
+#include "Config.h"
 #include "GuideGeometry.h"
 
 namespace walign {
 
 /// What happens during and after a movement.
 struct GuideOptions {
-    bool show = true;   ///< Draw the guides.
-    bool align = true;  ///< Draw alignment lines, too.
-    bool snap = true;   ///< Move the window onto a close alignment at the end.
+    bool crosshair = true;  ///< Draw the distances, position and size; centre alignments need it, too.
+    bool align = true;      ///< Draw the alignment lines at the edges.
+    bool snap = true;       ///< Move the window onto a close alignment at the end.
+    LineLook crosshairLook; ///< Colour, opacity and style of the crosshair.
+    LineLook edgeLook{RGB(28, 111, 232), RGB(28, 111, 232), 100, LineStyle::Auto};  ///< The same for the edges.
+    LabelLook labels;       ///< Colours of the value boxes.
+    bool percent = false;   ///< Distances, position and size in percent of the work area.
+    int  toleranceDip = 8;  ///< An edge this close counts as aligned, and snaps.
+
+    /// \return \c true if anything is drawn at all.
+    bool draws() const { return crosshair || align; }
 };
 
 /**
- * \brief A see-through window over the work area, right behind the moving one.
+ * \brief See-through windows over the work area, right behind the moving one.
  *
- * Every pixel in the key colour is transparent (\c LWA_COLORKEY), and
- * \c WS_EX_TRANSPARENT lets mouse and touch pass, so nothing here can interrupt
- * the movement. The overlay sits directly below the moving window in the
- * z-order: the lines cross the desktop and the other windows, never the one
- * the user is holding.
+ * Two of them, one for the crosshair and one for the edges, so that each has
+ * its own opacity (\c LWA_ALPHA applies to a whole window). Every pixel in the
+ * key colour is transparent (\c LWA_COLORKEY), and \c WS_EX_TRANSPARENT lets
+ * mouse and touch pass, so nothing here can interrupt the movement. The
+ * overlays sit directly below the moving window in the z-order, the crosshair
+ * above the edges: the lines cross the desktop and the other windows, never
+ * the one the user is holding.
  *
  * Painting goes through a buffer, and only what was or is now drawn is
  * refreshed - a few lines instead of a whole screen.
@@ -80,17 +91,34 @@ public:
 private:
     static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
+    /// One see-through window and what is drawn on it.
+    struct Layer {
+        HWND    hwnd = nullptr;        ///< The overlay.
+        HDC     buffer = nullptr;      ///< Memory DC, size of \ref area_.
+        HBITMAP bitmap = nullptr;      ///< Its bitmap.
+        HGDIOBJ oldBitmap = nullptr;   ///< Bitmap to put back.
+        HGDIOBJ oldFont = nullptr;     ///< Font to put back.
+        std::vector<RECT> drawn;       ///< What the buffer holds, overlay coordinates.
+    };
+
     bool MoveToMonitor(HMONITOR monitor);
+    bool CreateBuffer(Layer& layer, int width, int height);
     void CollectWindows();
     void Draw(const Guides& guides, const RECT& frame);
-    void DrawLine(bool horizontal, int at, int from, int to, COLORREF color, bool dashed);
-    void DrawLabel(const std::wstring& text, POINT centre, COLORREF color);
+    void Erase(Layer& layer);
+    void DrawLine(Layer& layer, bool horizontal, int at, int from, int to, COLORREF color,
+                  LineStyle style);
+    void DrawLabel(Layer& layer, const std::wstring& text, POINT centre, COLORREF line,
+                   bool filled);
     SIZE LabelSize(const std::wstring& text) const;
-    void Fill(RECT r, COLORREF color);
+    std::wstring Amount(int pixels, int total) const;
+    void Fill(Layer& layer, RECT r, COLORREF color);
+    static void ReleaseLayer(Layer& layer);
     void ReleaseBuffer();
     int  Px(int dip) const { return ::MulDiv(dip, static_cast<int>(dpi_), 96); }
 
-    HWND     hwnd_ = nullptr;       ///< The overlay.
+    Layer    edges_;                ///< The edges, below the crosshair.
+    Layer    crosshair_;            ///< Distances and labels.
     HWND     target_ = nullptr;     ///< The moving window.
     GuideOptions options_;          ///< What to do for this movement.
     HMONITOR monitor_ = nullptr;    ///< Monitor the overlay covers.
@@ -100,12 +128,9 @@ private:
     RECT     frame_{};              ///< Frame of the last drawing.
     std::vector<RECT> others_;      ///< Frames of the windows to align with.
 
-    HDC      buffer_ = nullptr;     ///< Memory DC, size of \ref area_.
-    HBITMAP  bitmap_ = nullptr;     ///< Its bitmap.
-    HGDIOBJ  oldBitmap_ = nullptr;  ///< Bitmap to put back.
-    HGDIOBJ  oldFont_ = nullptr;    ///< Font to put back.
-    HFONT    font_ = nullptr;       ///< Label font for \ref dpi_.
-    std::vector<RECT> drawn_;       ///< What the buffer holds, overlay coordinates.
+    HFONT    font_ = nullptr;       ///< Label font for \ref dpi_, in both buffers.
+    bool     dark_ = false;         ///< The dark theme is in effect for this movement.
+    COLORREF core_ = RGB(0, 0, 0);  ///< Middle of the lines: white in the dark theme, black in the light one.
 };
 
 }  // namespace walign

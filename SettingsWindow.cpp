@@ -15,6 +15,7 @@
 
 #include "SettingsWindow.h"
 
+#include <commdlg.h>
 #include <d2d1.h>
 #include <dwmapi.h>
 #include <dwrite.h>
@@ -31,6 +32,8 @@
 #include "JsonEdit.h"
 #include "Log.h"
 #include "Resource.h"
+
+#pragma comment(lib, "comdlg32.lib")  // ChooseColor
 
 namespace walign {
 namespace {
@@ -98,6 +101,8 @@ constexpr float kRadius = 4.0f;           ///< Corner radius of cards and contro
 constexpr float kControlHeight = 32.0f;   ///< Height of drop-downs and buttons.
 constexpr float kToggleWidth = 40.0f;     ///< Toggle switch track.
 constexpr float kToggleHeight = 20.0f;
+constexpr float kChoiceWidth = 220.0f;    ///< Drop-down button of a choice.
+constexpr float kSwatchSize = 16.0f;      ///< Colour square in a colour choice.
 constexpr float kWheelStep = 48.0f;       ///< Scroll distance of one wheel notch.
 /** \} */
 
@@ -293,7 +298,7 @@ Theme MakeTheme(bool dark) {
 }
 
 /// \return \c true if Windows apps are set to dark (same source as DarkMode).
-bool AppsDark() { return darkmode::AppsUseDarkTheme(); }
+bool AppsDark() { return darkmode::IsDark(); }
 
 /// \return \c true while high contrast is on; then the system colours rule.
 bool HighContrast() {
@@ -312,10 +317,17 @@ enum class Kind {
     Header,  ///< Not a card: a group heading.
     Toggle,  ///< On/off switch.
     Action,  ///< A button that does something other than change a value.
+    Choice,  ///< A drop-down button with a menu of values.
+};
+
+/// One value a \ref Kind::Choice offers.
+struct Option {
+    std::wstring label;    ///< Shown in the menu and on the button.
+    std::wstring literal;  ///< Written to the file, as JSON text.
 };
 
 /// Actions of \ref Kind::Action cards.
-enum class ActionId { None, OpenFile, OpenLog, OpenLogFolder, About };
+enum class ActionId { None, OpenFile, OpenLog, OpenLogFolder, About, Exit };
 
 /// One card (or heading) of a page.
 struct Item {
@@ -326,8 +338,13 @@ struct Item {
     ActionId action = ActionId::None;
     std::wstring button;             ///< Caption of an Action button.
 
+    std::vector<Option> options;     ///< Values of a Choice.
+    bool color = false;              ///< A Choice of colours: swatch and "Custom colour".
+    std::wstring suffix;             ///< Unit shown after a value that is not among the options.
+
     // Current state.
     bool on = false;                 ///< Toggle.
+    std::wstring literal;            ///< Choice: the value in the file, as JSON text.
 
     // Layout of the last paint, in page coordinates (scrolling not applied).
     D2D1_RECT_F card{};
@@ -369,6 +386,127 @@ Item Action(const wchar_t* title, const wchar_t* description, ActionId action,
     return i;
 }
 
+Item Choice(const wchar_t* title, const wchar_t* description, std::vector<std::wstring> path,
+            std::vector<Option> options, const wchar_t* suffix = L"") {
+    Item i;
+    i.kind = Kind::Choice;
+    i.title = title;
+    i.description = description;
+    i.path = std::move(path);
+    i.options = std::move(options);
+    i.suffix = suffix;
+    return i;
+}
+
+/// \return \p c as \c "#RRGGBB".
+std::wstring HexColor(COLORREF c) {
+    wchar_t text[8] = {};
+    ::swprintf(text, ARRAYSIZE(text), L"#%02X%02X%02X", GetRValue(c), GetGValue(c), GetBValue(c));
+    return text;
+}
+
+/// Reads a colour literal written by \ref HexColor; \c CLR_INVALID if it is none.
+COLORREF ColorOf(const std::wstring& literal) {
+    if (literal.size() != 9 || literal[0] != L'"' || literal[1] != L'#' || literal[8] != L'"') {
+        return CLR_INVALID;
+    }
+    unsigned value = 0;
+    for (size_t i = 2; i < 8; ++i) {
+        const wchar_t c = literal[i];
+        unsigned digit = 0;
+        if (c >= L'0' && c <= L'9') digit = c - L'0';
+        else if (c >= L'a' && c <= L'f') digit = c - L'a' + 10;
+        else if (c >= L'A' && c <= L'F') digit = c - L'A' + 10;
+        else return CLR_INVALID;
+        value = value * 16 + digit;
+    }
+    return RGB((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF);
+}
+
+/// A named colour of a colour menu.
+struct NamedColor {
+    const wchar_t* name;
+    COLORREF color;
+};
+
+/// Colours for lines and text.
+const std::vector<NamedColor>& LineColors() {
+    static const std::vector<NamedColor> colors = {
+        {L"Blue", RGB(0x1C, 0x6F, 0xE8)},   {L"Cyan", RGB(0x00, 0xB7, 0xEB)},
+        {L"Green", RGB(0x10, 0x89, 0x3E)},  {L"Lime", RGB(0x9A, 0xE0, 0x00)},
+        {L"Yellow", RGB(0xFF, 0xE6, 0x00)}, {L"Gold", RGB(0xFF, 0xB9, 0x00)},
+        {L"Orange", RGB(0xF7, 0x63, 0x0C)}, {L"Red", RGB(0xE8, 0x11, 0x23)},
+        {L"Magenta", RGB(0xE3, 0x00, 0x8C)}, {L"Purple", RGB(0x87, 0x64, 0xB8)},
+        {L"Gray", RGB(0x70, 0x70, 0x70)},   {L"Black", RGB(0x00, 0x00, 0x00)},
+        {L"White", RGB(0xFF, 0xFF, 0xFF)},
+    };
+    return colors;
+}
+
+/// Colours for the background of the value boxes.
+const std::vector<NamedColor>& BackColors() {
+    static const std::vector<NamedColor> colors = {
+        {L"White", RGB(0xFF, 0xFF, 0xFF)},      {L"Light gray", RGB(0xF3, 0xF3, 0xF3)},
+        {L"Gray", RGB(0x70, 0x70, 0x70)},       {L"Dark gray", RGB(0x20, 0x20, 0x20)},
+        {L"Black", RGB(0x00, 0x00, 0x00)},
+    };
+    return colors;
+}
+
+/// The literal of "like the lines" for the text of the value boxes.
+constexpr const wchar_t* kAutoLiteral = L"\"auto\"";
+
+/**
+ * \brief Paints a colour square for a menu item.
+ * \param color The colour.
+ * \param size  Edge length in pixels.
+ * \return A 32 bpp bitmap with alpha that the caller deletes, or \c nullptr.
+ */
+HBITMAP MakeSwatch(COLORREF color, int size) {
+    BITMAPINFO bi{};
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+    bi.bmiHeader.biWidth = size;
+    bi.bmiHeader.biHeight = -size;  // top-down
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HBITMAP bitmap = ::CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!bitmap || !bits) return bitmap;
+
+    // Opaque, so premultiplied and straight alpha are the same. A grey border
+    // keeps white and black visible on either menu background.
+    const DWORD fill = 0xFF000000u | (GetRValue(color) << 16) | (GetGValue(color) << 8) | GetBValue(color);
+    const DWORD border = 0xFF808080u;
+    auto* px = static_cast<DWORD*>(bits);
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            const bool edge = x == 0 || y == 0 || x == size - 1 || y == size - 1;
+            px[y * size + x] = edge ? border : fill;
+        }
+    }
+    return bitmap;
+}
+
+Item ColorChoice(const wchar_t* title, const wchar_t* description, std::vector<std::wstring> path,
+                 const std::vector<NamedColor>& colors, bool likeLines = false) {
+    std::vector<Option> options;
+    if (likeLines) options.push_back({L"Like the lines", kAutoLiteral});
+    for (const NamedColor& c : colors) options.push_back({c.name, json::Quote(HexColor(c.color))});
+    Item i = Choice(title, description, std::move(path), std::move(options));
+    i.color = true;
+    return i;
+}
+
+Item OpacityChoice(std::vector<std::wstring> path) {
+    std::vector<Option> options;
+    for (const int p : {100, 90, 75, 60, 50, 40, 25}) {
+        options.push_back({std::to_wstring(p) + L" %", std::to_wstring(p)});
+    }
+    return Choice(L"Opacity", L"Lower lets the desktop show through", std::move(path),
+                  std::move(options), L" %");
+}
+
 /// Builds the pages.
 std::vector<Page> BuildPages() {
     std::vector<Page> pages;
@@ -376,16 +514,69 @@ std::vector<Page> BuildPages() {
     {
         Page p{L"Guides", 0xECC6, {}};
         p.items.push_back(Header(L"While a window is moved or resized"));
-        p.items.push_back(Toggle(L"Show guides",
+        p.items.push_back(Toggle(L"Show crosshair",
                                  L"Distance to the edges of the screen, position and size",
                                  {L"showGuides"}));
-        p.items.push_back(Toggle(L"Show alignment with other windows",
-                                 L"A line where edges meet: dashed when close, solid when exact",
+        p.items.push_back(Toggle(L"Show edges",
+                                 L"A line where edges meet the screen or other windows: dashed when close, solid when exact",
                                  {L"showAlignment"}));
+        std::vector<Option> tolerance{{L"Exact only", L"0"}};
+        for (const int px : {2, 4, 6, 8, 10, 12, 16, 20, 24}) {
+            tolerance.push_back({std::to_wstring(px) + L" px", std::to_wstring(px)});
+        }
+        p.items.push_back(Choice(L"Alignment tolerance",
+                                 L"How close an edge has to be to count as aligned and to snap",
+                                 {L"edges", L"tolerance"}, std::move(tolerance), L" px"));
         p.items.push_back(Header(L"When it is released"));
         p.items.push_back(Toggle(L"Snap to close edges",
                                  L"Edges of the screen and of other windows; hold Ctrl to skip",
                                  {L"snap"}));
+        pages.push_back(std::move(p));
+    }
+    {
+        Page p{L"Appearance", 0xE790, {}};
+        p.items.push_back(Header(L"Theme"));
+        p.items.push_back(Choice(L"App theme", L"Settings window, tray menu and guides",
+                                 {L"theme"},
+                                 {{L"Use system setting", L"\"system\""},
+                                  {L"Light", L"\"light\""},
+                                  {L"Dark", L"\"dark\""}}));
+        p.items.push_back(Header(L"Crosshair"));
+        p.items.push_back(ColorChoice(L"Colour in the light theme", L"Lines and values",
+                                      {L"crosshair", L"colorLight"}, LineColors()));
+        p.items.push_back(ColorChoice(L"Colour in the dark theme", L"Lines and values",
+                                      {L"crosshair", L"colorDark"}, LineColors()));
+        p.items.push_back(OpacityChoice({L"crosshair", L"opacity"}));
+        p.items.push_back(Choice(L"Line style", L"Distances to the edges of the screen",
+                                 {L"crosshair", L"style"},
+                                 {{L"Solid", L"\"solid\""},
+                                  {L"Dashed", L"\"dashed\""},
+                                  {L"Dotted", L"\"dotted\""}}));
+        p.items.push_back(Choice(L"Units", L"Distances, position and size",
+                                 {L"crosshair", L"units"},
+                                 {{L"Pixels", L"\"px\""},
+                                  {L"Percent of the screen", L"\"percent\""}}));
+        p.items.push_back(Header(L"Value boxes"));
+        p.items.push_back(ColorChoice(L"Background in the light theme", L"The boxes with the distances, position and size",
+                                      {L"labels", L"backgroundLight"}, BackColors()));
+        p.items.push_back(ColorChoice(L"Text in the light theme", L"Text and border",
+                                      {L"labels", L"textLight"}, LineColors(), true));
+        p.items.push_back(ColorChoice(L"Background in the dark theme", L"The boxes with the distances, position and size",
+                                      {L"labels", L"backgroundDark"}, BackColors()));
+        p.items.push_back(ColorChoice(L"Text in the dark theme", L"Text and border",
+                                      {L"labels", L"textDark"}, LineColors(), true));
+        p.items.push_back(Header(L"Edges"));
+        p.items.push_back(ColorChoice(L"Colour in the light theme", L"Alignment lines",
+                                      {L"edges", L"colorLight"}, LineColors()));
+        p.items.push_back(ColorChoice(L"Colour in the dark theme", L"Alignment lines",
+                                      {L"edges", L"colorDark"}, LineColors()));
+        p.items.push_back(OpacityChoice({L"edges", L"opacity"}));
+        p.items.push_back(Choice(L"Line style", L"Of the alignment lines",
+                                 {L"edges", L"style"},
+                                 {{L"Dashed when close, solid when exact", L"\"auto\""},
+                                  {L"Solid", L"\"solid\""},
+                                  {L"Dashed", L"\"dashed\""},
+                                  {L"Dotted", L"\"dotted\""}}));
         pages.push_back(std::move(p));
     }
     {
@@ -397,6 +588,10 @@ std::vector<Page> BuildPages() {
         p.items.push_back(Action(L"Open the configuration file",
                                  L"Everything on these pages lives there, with comments on every setting",
                                  ActionId::OpenFile, L"Open file"));
+        p.items.push_back(Header(L"Application"));
+        p.items.push_back(Action(L"Exit WinAlign",
+                                 L"No more guides and no snapping until it is started again",
+                                 ActionId::Exit, L"Exit"));
         pages.push_back(std::move(p));
     }
     {
@@ -430,6 +625,59 @@ bool CurrentValue(const Config& c, const std::vector<std::wstring>& path) {
     if (key == L"watchConfig") return c.watchConfig;
     if (key == L"logToFile") return c.logToFile;
     return false;
+}
+
+/// \return The JSON text of a style.
+std::wstring StyleLiteral(LineStyle style) {
+    switch (style) {
+    case LineStyle::Auto:   return L"\"auto\"";
+    case LineStyle::Dashed: return L"\"dashed\"";
+    case LineStyle::Dotted: return L"\"dotted\"";
+    default:                return L"\"solid\"";
+    }
+}
+
+/// \return The value behind \p path in \p c as JSON text, for a Choice.
+std::wstring CurrentLiteral(const Config& c, const std::vector<std::wstring>& path) {
+    if (path.size() == 1 && path[0] == L"theme") {
+        return c.theme == ThemeMode::Light ? L"\"light\""
+               : c.theme == ThemeMode::Dark ? L"\"dark\""
+                                            : L"\"system\"";
+    }
+    if (path.size() != 2) return std::wstring();
+    const std::wstring& key = path[1];
+    if (path[0] == L"labels") {
+        auto literal = [](COLORREF color) {
+            return color == CLR_INVALID ? std::wstring(kAutoLiteral) : json::Quote(HexColor(color));
+        };
+        if (key == L"backgroundLight") return literal(c.labels.backLight);
+        if (key == L"backgroundDark") return literal(c.labels.backDark);
+        if (key == L"textLight") return literal(c.labels.textLight);
+        if (key == L"textDark") return literal(c.labels.textDark);
+        return std::wstring();
+    }
+    const bool cross = path[0] == L"crosshair";
+    const LineLook& look = cross ? c.crosshair : c.edges;
+    if (key == L"colorLight") return json::Quote(HexColor(look.light));
+    if (key == L"colorDark") return json::Quote(HexColor(look.dark));
+    if (key == L"opacity") return std::to_wstring(look.opacity);
+    if (key == L"style") return StyleLiteral(look.style);
+    if (key == L"units") return c.percent ? L"\"percent\"" : L"\"px\"";
+    if (key == L"tolerance") return std::to_wstring(c.toleranceDip);
+    return std::wstring();
+}
+
+/// \return What the button of a Choice shows.
+std::wstring ChoiceText(const Item& item) {
+    for (const Option& o : item.options) {
+        if (o.literal == item.literal) return o.label;
+    }
+    // A value typed into the file that the menu does not offer.
+    std::wstring text = item.literal;
+    if (text.size() >= 2 && text.front() == L'"' && text.back() == L'"') {
+        text = text.substr(1, text.size() - 2);
+    }
+    return text + item.suffix;
 }
 
 // ---------------------------------------------------------------------------
@@ -480,6 +728,8 @@ private:
     void PaintToggle(const Item& item, bool enabled, bool hover, bool pressed);
     void PaintButton(const D2D1_RECT_F& r, const std::wstring& text, bool enabled, bool hover,
                      bool pressed);
+    void PaintChoice(const Item& item, const D2D1_RECT_F& r, bool enabled, bool hover,
+                     bool pressed);
     void PaintFocus(const D2D1_RECT_F& r, float radius);
 
     void FillRound(const D2D1_RECT_F& r, float radius, const D2D1_COLOR_F& c);
@@ -501,6 +751,8 @@ private:
     bool OnKey(WPARAM vk, bool system);
 
     void SetToggle(int index, bool on);
+    void OpenChoice(int index);
+    bool PickColor(COLORREF& color);
     bool WriteValue(const Item& item, const std::wstring& literal);
     void RunAction(ActionId action);
 
@@ -524,6 +776,7 @@ private:
     Com<IDWriteTextFormat> fmtBodyStrong_;
     Com<IDWriteTextFormat> fmtCaption_;
     Com<IDWriteTextFormat> fmtIcon_;
+    Com<IDWriteTextFormat> fmtGlyph_;     ///< Small icons, such as the drop-down chevron.
     Com<IDWriteTextFormat> fmtAppName_;
 
     std::vector<Page> pages_;
@@ -623,6 +876,7 @@ void SettingsWindow::Show(HINSTANCE instance, HWND controller) {
     ::SetGestureConfig(hwnd_, 0, 1, &pan, sizeof(GESTURECONFIG));
     ApplyBackdrop();
     ApplyTheme();
+    darkmode::AllowForWindow(hwnd_);  // the menus of the drop-downs
 
     ::ShowWindow(hwnd_, SW_SHOWNORMAL);
     ::SetForegroundWindow(hwnd_);
@@ -634,6 +888,7 @@ void SettingsWindow::Show(HINSTANCE instance, HWND controller) {
 void SettingsWindow::ConfigReloaded() {
     if (!hwnd_) return;
     LoadValues();
+    ApplyTheme();  // the theme may have been switched
     Invalidate();
 }
 
@@ -668,9 +923,10 @@ bool SettingsWindow::CreateDeviceIndependent() {
     *fmtBodyStrong_.put() = MakeFormat(text.c_str(), 14.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, true);
     *fmtCaption_.put() = MakeFormat(text.c_str(), 12.0f, DWRITE_FONT_WEIGHT_NORMAL, true);
     *fmtIcon_.put() = MakeFormat(icons.c_str(), 16.0f, DWRITE_FONT_WEIGHT_NORMAL, false);
+    *fmtGlyph_.put() = MakeFormat(icons.c_str(), 12.0f, DWRITE_FONT_WEIGHT_NORMAL, false);
     *fmtAppName_.put() = MakeFormat(text.c_str(), 12.0f, DWRITE_FONT_WEIGHT_NORMAL, true);
 
-    if (!fmtTitle_ || !fmtBody_ || !fmtBodyStrong_ || !fmtCaption_ || !fmtIcon_ ||
+    if (!fmtTitle_ || !fmtBody_ || !fmtBodyStrong_ || !fmtCaption_ || !fmtIcon_ || !fmtGlyph_ ||
         !fmtAppName_) {
         WRITE_ERROR_LOG(L"Text formats for the settings window could not be created");
         dwrite_.Reset();
@@ -765,6 +1021,7 @@ void SettingsWindow::LoadValues() {
     for (Page& page : pages_) {
         for (Item& item : page.items) {
             if (item.kind == Kind::Toggle) item.on = CurrentValue(config, item.path);
+            if (item.kind == Kind::Choice) item.literal = CurrentLiteral(config, item.path);
         }
     }
 }
@@ -790,6 +1047,73 @@ void SettingsWindow::SetToggle(int index, bool on) {
     Invalidate();
 }
 
+void SettingsWindow::OpenChoice(int index) {
+    Item& item = pages_[page_].items[static_cast<size_t>(index)];
+    constexpr UINT kCustom = 1000;
+
+    HMENU menu = ::CreatePopupMenu();
+    if (!menu) return;
+    std::vector<HBITMAP> swatches;
+    const int swatchPx = ::MulDiv(16, static_cast<int>(dpi_), 96);
+    for (size_t i = 0; i < item.options.size(); ++i) {
+        const bool selected = item.options[i].literal == item.literal;
+        const UINT id = static_cast<UINT>(i + 1);
+        ::AppendMenuW(menu, MF_STRING | (selected ? MF_CHECKED : 0), id,
+                      item.options[i].label.c_str());
+        const COLORREF c = item.color ? ColorOf(item.options[i].literal) : CLR_INVALID;
+        if (c == CLR_INVALID) continue;
+        if (HBITMAP swatch = MakeSwatch(c, swatchPx)) {
+            MENUITEMINFOW mii{};
+            mii.cbSize = sizeof(mii);
+            mii.fMask = MIIM_BITMAP;
+            mii.hbmpItem = swatch;
+            ::SetMenuItemInfoW(menu, id, FALSE, &mii);
+            swatches.push_back(swatch);
+        }
+    }
+    if (item.color) {
+        ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        ::AppendMenuW(menu, MF_STRING, kCustom, L"Custom colour...");
+    }
+
+    // Right under the button, as a ComboBox opens.
+    const float scale = static_cast<float>(dpi_) / 96.0f;
+    POINT pt{static_cast<LONG>(std::lround(item.control.left * scale)),
+             static_cast<LONG>(std::lround((item.control.bottom - scroll_) * scale))};
+    ::ClientToScreen(hwnd_, &pt);
+    const UINT picked = static_cast<UINT>(::TrackPopupMenuEx(
+        menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON, pt.x,
+        pt.y, hwnd_, nullptr));
+    ::DestroyMenu(menu);
+    for (HBITMAP swatch : swatches) ::DeleteObject(swatch);
+
+    std::wstring literal;
+    if (picked == kCustom) {
+        COLORREF color = ColorOf(item.literal);
+        if (!PickColor(color)) return;
+        literal = json::Quote(HexColor(color));
+    } else if (picked >= 1 && picked <= item.options.size()) {
+        literal = item.options[picked - 1].literal;
+    } else {
+        return;  // cancelled
+    }
+    if (literal != item.literal && WriteValue(item, literal)) item.literal = literal;
+    Invalidate();
+}
+
+bool SettingsWindow::PickColor(COLORREF& color) {
+    static COLORREF custom[16] = {};  // the dialog's own row of custom colours, for this run
+    CHOOSECOLORW cc{};
+    cc.lStructSize = sizeof(cc);
+    cc.hwndOwner = hwnd_;
+    cc.rgbResult = color == CLR_INVALID ? RGB(0x1C, 0x6F, 0xE8) : color;
+    cc.lpCustColors = custom;
+    cc.Flags = CC_FULLOPEN | CC_RGBINIT;
+    if (!::ChooseColorW(&cc)) return false;
+    color = cc.rgbResult;
+    return true;
+}
+
 void SettingsWindow::RunAction(ActionId action) {
     switch (action) {
     case ActionId::OpenFile:
@@ -804,6 +1128,10 @@ void SettingsWindow::RunAction(ActionId action) {
         break;
     case ActionId::About:
         ::PostMessageW(controller_, WM_COMMAND, kCmdAbout, 0);
+        break;
+    // The same as Exit in the tray menu.
+    case ActionId::Exit:
+        ::PostMessageW(controller_, WM_COMMAND, kCmdExit, 0);
         break;
     default:
         break;
@@ -858,6 +1186,11 @@ void SettingsWindow::Layout() {
         }
         case Kind::Action: {
             const float w = std::max(96.0f, TextWidth(item.button, fmtBody_.get()) + 24.0f);
+            item.control = D2D1::RectF(cr - w, cy - kControlHeight / 2, cr, cy + kControlHeight / 2);
+            break;
+        }
+        case Kind::Choice: {
+            const float w = std::max(kChoiceWidth, TextWidth(ChoiceText(item), fmtBody_.get()) + 64.0f);
             item.control = D2D1::RectF(cr - w, cy - kControlHeight / 2, cr, cy + kControlHeight / 2);
             break;
         }
@@ -1018,6 +1351,28 @@ void SettingsWindow::PaintButton(const D2D1_RECT_F& r, const std::wstring& text,
     Text(text, fmtBody_.get(), D2D1::RectF(r.left + 12.0f, r.top, r.right - 12.0f, r.bottom), textColor);
 }
 
+void SettingsWindow::PaintChoice(const Item& item, const D2D1_RECT_F& r, bool enabled,
+                                 bool hover, bool pressed) {
+    PaintButton(r, std::wstring(), enabled, hover, pressed);
+    float textLeft = r.left + 12.0f;
+    if (item.color) {
+        const COLORREF c = ColorOf(item.literal);
+        if (c != CLR_INVALID) {
+            const float top = (r.top + r.bottom - kSwatchSize) / 2.0f;
+            const D2D1_RECT_F swatch =
+                D2D1::RectF(textLeft, top, textLeft + kSwatchSize, top + kSwatchSize);
+            FillRound(swatch, 2.0f, Rgba(GetRValue(c), GetGValue(c), GetBValue(c), enabled ? 1.0f : 0.4f));
+            StrokeRound(swatch, 2.0f, theme_.controlStrokeBottom);
+            textLeft += kSwatchSize + 8.0f;
+        }
+    }
+    const D2D1_COLOR_F color = enabled ? theme_.text : theme_.textDisabled;
+    Text(ChoiceText(item), fmtBody_.get(), D2D1::RectF(textLeft, r.top, r.right - 36.0f, r.bottom), color);
+    // ChevronDown, as on a WinUI ComboBox.
+    Text(L"\xE70D", fmtGlyph_.get(), D2D1::RectF(r.right - 28.0f, r.top, r.right - 8.0f, r.bottom),
+         enabled ? theme_.textSecondary : theme_.textDisabled);
+}
+
 void SettingsWindow::PaintCard(Item& item, bool enabled, const Target& self) {
     const D2D1_RECT_F card = D2D1::RectF(item.card.left, item.card.top - scroll_, item.card.right,
                                          item.card.bottom - scroll_);
@@ -1050,6 +1405,9 @@ void SettingsWindow::PaintCard(Item& item, bool enabled, const Target& self) {
         break;
     case Kind::Action:
         PaintButton(control, item.button, enabled, hover, pressed);
+        break;
+    case Kind::Choice:
+        PaintChoice(item, control, enabled, hover, pressed);
         break;
     default:
         break;
@@ -1196,6 +1554,7 @@ void SettingsWindow::Activate(const Target& t) {
         if (!IsEnabled(item)) break;
         if (item.kind == Kind::Toggle) SetToggle(t.index, !item.on);
         if (item.kind == Kind::Action) RunAction(item.action);
+        if (item.kind == Kind::Choice) OpenChoice(t.index);
         break;
     }
     default:

@@ -26,15 +26,20 @@ Solange ein Fenster verschoben oder in der Größe geändert wird, zeichnet
 WinAlign direkt dahinter auf den Desktop:
 
 - **Abstände** zu den vier Rändern des Arbeitsbereichs in Pixeln, der jeweils
-  kleinere pro Richtung in Blau.
+  kleinere pro Richtung mit gefüllter Beschriftung.
 - **Position und Größe** am Fenster.
 - **Ausrichtung** am Arbeitsbereich und an anderen sichtbaren Fenstern: gestrichelt, wenn eine Kante
   oder Mitte nahe ist, durchgezogen, wenn sie genau passt.
 
+Fadenkreuz (Abstände, Position und Größe) und Kanten (Ausrichtung) lassen sich
+unabhängig voneinander ein- und ausschalten. Die Linien einer ausgerichteten
+Mitte sind Kanten, erscheinen aber nur, wenn beides an ist: über den ganzen
+Bildschirm sehen sie selbst wie ein Fadenkreuz aus.
+
 ## Einrasten
 
 Wird das Fenster an einer gestrichelten Linie losgelassen, also höchstens
-8 Pixel daneben (bei 100 % Skalierung), setzt WinAlign es genau darauf. Beim
+8 Pixel (einstellbar mit `edges.tolerance`) daneben (bei 100 % Skalierung), setzt WinAlign es genau darauf. Beim
 Verschieben bleibt die Größe gleich, bei einer Größenänderung rasten nur die
 gezogenen Kanten ein.
 
@@ -52,6 +57,8 @@ nicht.
 
 - **Doppelklick auf das Tray-Icon:** Einstellungsfenster.
 - **Rechtsklick:** Menü mit Einstellungen, Konfigurationsdatei, Log, About und Exit.
+- **`WinAlign.exe /settings`** (auch `-settings` oder `--settings`): öffnet das
+  Einstellungsfenster. Läuft WinAlign schon, öffnet es die laufende Instanz.
 
 Es läuft immer nur eine Instanz.
 
@@ -63,8 +70,19 @@ stehen; von Hand gespeicherte Änderungen wirken sofort.
 
 | Schlüssel     | Standard | Bedeutung                                                   |
 |---------------|----------|-------------------------------------------------------------|
-| `showGuides`  | `true`   | Hilfslinien beim Verschieben und bei Größenänderung         |
-| `showAlignment` | `true` | Zusätzlich die Ausrichtung an anderen Fenstern              |
+| `theme`       | `"system"` | `system`, `light` oder `dark`: Einstellungsfenster, Tray-Menü und Hilfslinien |
+| `showGuides`  | `true`   | Fadenkreuz: Abstände, Position und Größe beim Verschieben   |
+| `showAlignment` | `true` | Kanten: Ausrichtung am Arbeitsbereich und anderen Fenstern  |
+| `crosshair.colorLight` / `colorDark` | `"#1C6FE8"` | Farbe des Fadenkreuzes im hellen / dunklen Theme |
+| `crosshair.opacity` | `100` | Deckung des Fadenkreuzes in Prozent (10–100)                |
+| `crosshair.style` | `"solid"` | Linienstil: `solid`, `dashed` oder `dotted`             |
+| `crosshair.units` | `"px"` | Abstände, Position und Größe in `px` oder `percent` des Arbeitsbereichs |
+| `labels.backgroundLight` / `backgroundDark` | `"#FFFFFF"` / `"#202020"` | Hintergrund der Wertekästchen im hellen / dunklen Theme |
+| `labels.textLight` / `textDark` | `"auto"` | Schrift und Rand der Wertekästchen; `auto` = Linienfarbe |
+| `edges.colorLight` / `colorDark` | `"#1C6FE8"` | Farbe der Kanten im hellen / dunklen Theme |
+| `edges.opacity` | `100`  | Deckung der Kanten in Prozent (10–100)                      |
+| `edges.style` | `"auto"` | `auto` (nah gestrichelt, genau durchgezogen), `solid`, `dashed`, `dotted` |
+| `edges.tolerance` | `8`  | Ab diesem Abstand gilt eine Kante als ausgerichtet und rastet ein (Pixel bei 100 %, 0–50) |
 | `snap`        | `true`   | Beim Loslassen an nahen Kanten einrasten                    |
 | `logToFile`   | `false`  | Log zusätzlich in eine Datei neben der Konfiguration        |
 | `watchConfig` | `true`   | Konfiguration neu laden, sobald die Datei gespeichert wird  |

@@ -25,6 +25,8 @@ constexpr DWORD kBuild1809 = 17763;
 constexpr DWORD kBuild1903 = 18362;
 
 struct Api {
+    PFN_SetPreferredAppMode              setMode        = nullptr;
+    PFN_AllowDarkModeForApp              allowApp       = nullptr;
     PFN_AllowDarkModeForWindow           allowForWindow = nullptr;
     PFN_RefreshImmersiveColorPolicyState refreshPolicy  = nullptr;
     PFN_FlushMenuThemes                  flushMenus     = nullptr;
@@ -32,6 +34,18 @@ struct Api {
 };
 
 Api g_api;
+ThemeMode g_mode = ThemeMode::System;  ///< From the configuration.
+
+/// Tells uxtheme the app mode that belongs to \ref g_mode.
+void ApplyAppMode() {
+    if (g_api.setMode) {
+        g_api.setMode(g_mode == ThemeMode::Dark    ? PreferredAppMode::ForceDark
+                      : g_mode == ThemeMode::Light ? PreferredAppMode::ForceLight
+                                                   : PreferredAppMode::AllowDark);
+    } else if (g_api.allowApp) {
+        g_api.allowApp(g_mode != ThemeMode::Light);  // 1809 knows no forced dark
+    }
+}
 
 /// The real build number. \c GetVersionEx lies without a matching manifest
 /// entry, \c RtlGetNtVersionNumbers does not.
@@ -97,12 +111,12 @@ void Init(HWND menuOwner) {
 
     bool appModeSet = false;
     if (build >= kBuild1903) {
-        if (auto setMode = Ordinal<PFN_SetPreferredAppMode>(uxtheme, 135)) {
-            setMode(PreferredAppMode::AllowDark);
-            appModeSet = true;
-        }
-    } else if (auto allowApp = Ordinal<PFN_AllowDarkModeForApp>(uxtheme, 135)) {
-        allowApp(true);
+        g_api.setMode = Ordinal<PFN_SetPreferredAppMode>(uxtheme, 135);
+    } else {
+        g_api.allowApp = Ordinal<PFN_AllowDarkModeForApp>(uxtheme, 135);
+    }
+    if (g_api.setMode || g_api.allowApp) {
+        ApplyAppMode();
         appModeSet = true;
     }
 
@@ -119,6 +133,20 @@ void Init(HWND menuOwner) {
     WRITE_INFO_LOG(L"Tray menu follows the app theme",
                    log::dformat(L"build {}, currently {}", build,
                                 AppsUseDarkTheme() ? L"dark" : L"light"));
+}
+
+void SetMode(ThemeMode mode) {
+    if (mode == g_mode) return;
+    g_mode = mode;
+    ApplyAppMode();
+    Refresh();
+    WRITE_INFO_LOG(L"Theme set", IsDark() ? L"dark" : L"light");
+}
+
+bool IsDark() {
+    if (g_mode == ThemeMode::Dark) return true;
+    if (g_mode == ThemeMode::Light) return false;
+    return AppsUseDarkTheme();
 }
 
 void AllowForWindow(HWND window) {

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 
+#include "DarkMode.h"
 #include "Log.h"
 
 namespace walign {
@@ -19,11 +20,22 @@ namespace {
 constexpr const wchar_t* kClassName = L"WinAlignGuides";
 
 constexpr COLORREF kKey    = RGB(1, 2, 3);        ///< Transparent.
-constexpr COLORREF kAccent = RGB(28, 111, 232);   ///< Nearest side and exact alignment.
-constexpr COLORREF kQuiet  = RGB(112, 112, 112);  ///< The farther sides.
-constexpr COLORREF kPaper  = RGB(255, 255, 255);  ///< Labels and the halo of the lines.
 
-constexpr int kToleranceDip = 8;  ///< An edge this close counts as nearly aligned, and snaps.
+/// A colour that can be drawn: the key colour itself would be transparent.
+COLORREF Visible(COLORREF c) {
+    return c == kKey ? RGB(0, 2, 3) : c;
+}
+
+/// \return The opacity of a layer for \c SetLayeredWindowAttributes.
+BYTE Alpha(const LineLook& look) {
+    return static_cast<BYTE>(::MulDiv(std::clamp(look.opacity, 0, 100), 255, 100));
+}
+
+/// The style of an alignment line: \ref LineStyle::Auto tells close from exact.
+LineStyle AlignStyle(LineStyle style, bool exact) {
+    if (style != LineStyle::Auto) return style;
+    return exact ? LineStyle::Solid : LineStyle::Dashed;
+}
 
 /// Reads what is actually visible of a window, without the invisible resize border.
 bool VisibleFrame(HWND window, RECT& frame) {
@@ -77,40 +89,60 @@ bool GuideOverlay::Create(HINSTANCE instance) {
     wc.lpszClassName = kClassName;
     if (!::RegisterClassExW(&wc)) return false;
 
-    hwnd_ = ::CreateWindowExW(
-        WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, kClassName,
-        L"WinAlign guides", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, this);
-    return hwnd_ && ::SetLayeredWindowAttributes(hwnd_, kKey, 0, LWA_COLORKEY);
+    for (Layer* layer : {&edges_, &crosshair_}) {
+        layer->hwnd = ::CreateWindowExW(
+            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, kClassName,
+            L"WinAlign guides", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, layer);
+        if (!layer->hwnd ||
+            !::SetLayeredWindowAttributes(layer->hwnd, kKey, 255, LWA_COLORKEY | LWA_ALPHA)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void GuideOverlay::Destroy() {
     target_ = nullptr;
     ReleaseBuffer();
-    if (hwnd_) ::DestroyWindow(hwnd_);
-    hwnd_ = nullptr;
+    for (Layer* layer : {&edges_, &crosshair_}) {
+        if (layer->hwnd) ::DestroyWindow(layer->hwnd);
+        layer->hwnd = nullptr;
+    }
+}
+
+void GuideOverlay::ReleaseLayer(Layer& layer) {
+    if (layer.buffer) {
+        ::SelectObject(layer.buffer, layer.oldFont);
+        ::SelectObject(layer.buffer, layer.oldBitmap);
+        ::DeleteDC(layer.buffer);
+    }
+    if (layer.bitmap) ::DeleteObject(layer.bitmap);
+    layer.buffer = nullptr;
+    layer.bitmap = nullptr;
+    layer.drawn.clear();
 }
 
 void GuideOverlay::ReleaseBuffer() {
-    if (buffer_) {
-        ::SelectObject(buffer_, oldFont_);
-        ::SelectObject(buffer_, oldBitmap_);
-        ::DeleteDC(buffer_);
-    }
-    if (bitmap_) ::DeleteObject(bitmap_);
+    ReleaseLayer(edges_);
+    ReleaseLayer(crosshair_);
     if (font_) ::DeleteObject(font_);
-    buffer_ = nullptr;
-    bitmap_ = nullptr;
     font_ = nullptr;
     monitor_ = nullptr;
-    drawn_.clear();
 }
 
 void GuideOverlay::Begin(HWND window, const GuideOptions& options) {
-    if (!hwnd_) return;
+    if (!edges_.hwnd || !crosshair_.hwnd) return;
     target_ = window;
     options_ = options;
     frame_ = RECT{};
     if (!VisibleFrame(window, start_)) start_ = RECT{};
+    // The middle of a line follows the app mode, so it reads like text there.
+    dark_ = darkmode::IsDark();
+    core_ = dark_ ? RGB(255, 255, 255) : RGB(0, 0, 0);
+    ::SetLayeredWindowAttributes(edges_.hwnd, kKey, Alpha(options_.edgeLook),
+                                 LWA_COLORKEY | LWA_ALPHA);
+    ::SetLayeredWindowAttributes(crosshair_.hwnd, kKey, Alpha(options_.crosshairLook),
+                                 LWA_COLORKEY | LWA_ALPHA);
     Update();
 }
 
@@ -122,7 +154,7 @@ void GuideOverlay::Snap() {
     Update();  // the last step may not have been reported
     if (!target_) return;
 
-    const Guides guides = ComputeGuides(frame_, area_, others_, Px(kToleranceDip));
+    const Guides guides = ComputeGuides(frame_, area_, others_, Px(options_.toleranceDip));
     const RECT to = ComputeSnap(start_, frame_, guides.aligns);
     RECT window{};
     if (::EqualRect(&to, &frame_) || !::GetWindowRect(target_, &window)) return;
@@ -151,7 +183,9 @@ void GuideOverlay::Snap() {
 
 void GuideOverlay::End() {
     target_ = nullptr;
-    if (hwnd_) ::ShowWindow(hwnd_, SW_HIDE);
+    for (Layer* layer : {&edges_, &crosshair_}) {
+        if (layer->hwnd) ::ShowWindow(layer->hwnd, SW_HIDE);
+    }
     ReleaseBuffer();  // a screen of pixels is not worth keeping until the next time
     others_.clear();
 }
@@ -169,10 +203,33 @@ void GuideOverlay::Update() {
         End();
         return;
     }
-    if (!options_.show) return;
-    Guides guides = ComputeGuides(frame, area_, others_, Px(kToleranceDip));
-    if (!options_.align) guides.aligns.clear();
+    if (!options_.draws()) return;
+    Guides guides = ComputeGuides(frame, area_, others_, Px(options_.toleranceDip));
+    // A centre alignment is an edge, but it runs through the middle of the
+    // window, across the whole screen when it is the work area's - it looks
+    // like a crosshair. So it is drawn as an edge, and only with the crosshair.
+    std::erase_if(guides.aligns, [this](const AlignLine& a) {
+        return !options_.align || (a.kind == AlignKind::Centre && !options_.crosshair);
+    });
+    if (!options_.crosshair) guides.distances.clear();
     Draw(guides, frame);
+}
+
+bool GuideOverlay::CreateBuffer(Layer& layer, int width, int height) {
+    HDC screen = ::GetDC(nullptr);
+    layer.buffer = ::CreateCompatibleDC(screen);
+    layer.bitmap = ::CreateCompatibleBitmap(screen, width, height);
+    ::ReleaseDC(nullptr, screen);
+    if (!layer.buffer || !layer.bitmap) return false;
+    layer.oldBitmap = ::SelectObject(layer.buffer, layer.bitmap);
+    layer.oldFont = ::SelectObject(layer.buffer, font_);
+    ::SetBkMode(layer.buffer, TRANSPARENT);
+
+    const RECT all{0, 0, width, height};
+    HBRUSH key = ::CreateSolidBrush(kKey);
+    ::FillRect(layer.buffer, &all, key);
+    ::DeleteObject(key);
+    return true;
 }
 
 bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
@@ -187,42 +244,41 @@ bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
     const int height = area_.bottom - area_.top;
 
     CollectWindows();
-    if (!options_.show) {
+    if (!options_.draws()) {
         monitor_ = monitor;
         return true;
     }
 
-    HDC screen = ::GetDC(nullptr);
-    buffer_ = ::CreateCompatibleDC(screen);
-    bitmap_ = ::CreateCompatibleBitmap(screen, width, height);
-    ::ReleaseDC(nullptr, screen);
     font_ = ::CreateFontW(-Px(12), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                           OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                           DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-    if (!buffer_ || !bitmap_ || !font_) {
+    // The crosshair buffer also measures the labels, so it is there whenever
+    // anything is drawn; its window is shown only for the crosshair.
+    if (!font_ || !CreateBuffer(crosshair_, width, height) ||
+        (options_.align && !CreateBuffer(edges_, width, height))) {
         ReleaseBuffer();
         return false;
     }
-    oldBitmap_ = ::SelectObject(buffer_, bitmap_);
-    oldFont_ = ::SelectObject(buffer_, font_);
-    ::SetBkMode(buffer_, TRANSPARENT);
     monitor_ = monitor;
 
-    const RECT all{0, 0, width, height};
-    HBRUSH key = ::CreateSolidBrush(kKey);
-    ::FillRect(buffer_, &all, key);
-    ::DeleteObject(key);
-
-    // Directly behind the moving window.
-    ::SetWindowPos(hwnd_, target_, area_.left, area_.top, width, height,
-                   SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
-    ::InvalidateRect(hwnd_, nullptr, FALSE);
+    // Directly behind the moving window; the crosshair goes in last, so it
+    // ends up between the window and the edges.
+    for (Layer* layer : {&edges_, &crosshair_}) {
+        const bool shown = layer == &edges_ ? options_.align : options_.crosshair;
+        if (!shown) {
+            ::ShowWindow(layer->hwnd, SW_HIDE);
+            continue;
+        }
+        ::SetWindowPos(layer->hwnd, target_, area_.left, area_.top, width, height,
+                       SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
+        ::InvalidateRect(layer->hwnd, nullptr, FALSE);
+    }
     return true;
 }
 
 void GuideOverlay::CollectWindows() {
     others_.clear();
-    if (!options_.align && !options_.snap) return;
+    if (!options_.draws() && !options_.snap) return;
 
     // EnumWindows runs from top to bottom, so whatever could cover a window
     // has been seen before it. A window nobody can see is no help to align to.
@@ -255,38 +311,57 @@ void GuideOverlay::CollectWindows() {
 
 // --- Drawing ---------------------------------------------------------------
 
-void GuideOverlay::Fill(RECT r, COLORREF color) {
-    ::SetDCBrushColor(buffer_, color);
-    ::FillRect(buffer_, &r, static_cast<HBRUSH>(::GetStockObject(DC_BRUSH)));
+void GuideOverlay::Fill(Layer& layer, RECT r, COLORREF color) {
+    ::SetDCBrushColor(layer.buffer, color);
+    ::FillRect(layer.buffer, &r, static_cast<HBRUSH>(::GetStockObject(DC_BRUSH)));
 }
 
-void GuideOverlay::DrawLine(bool horizontal, int at, int from, int to, COLORREF color,
-                            bool dashed) {
+void GuideOverlay::DrawLine(Layer& layer, bool horizontal, int at, int from, int to,
+                            COLORREF color, LineStyle style) {
     const int width = std::max(1, Px(1));
     const int halo = std::max(1, Px(1));
-    const int dash = Px(8);
     auto rect = [&](int a, int b, int grow) {
         return horizontal ? RECT{a, at - grow, b, at + width + grow}
                           : RECT{at - grow, a, at + width + grow, b};
     };
-    // The light halo keeps the line visible on a background of any colour.
+    // A coloured line on each side and the middle in white or black (by app
+    // mode): the contrast keeps the line visible on a background of any colour.
     const RECT outer = rect(from, to, halo);
-    drawn_.push_back(outer);
-    Fill(outer, kPaper);
-    if (!dashed) {
-        Fill(rect(from, to, 0), color);
+    layer.drawn.push_back(outer);
+    Fill(layer, outer, color);
+
+    int on = 0;
+    int off = 0;
+    switch (style) {
+    case LineStyle::Dashed: on = Px(8); off = Px(8); break;
+    case LineStyle::Dotted: on = std::max(2, Px(2)); off = std::max(2, Px(3)); break;
+    default: break;
+    }
+    if (on <= 0) {
+        Fill(layer, rect(from, to, 0), core_);
         return;
     }
-    for (int p = from; p < to; p += 2 * dash) Fill(rect(p, std::min(p + dash, to), 0), color);
+    for (int p = from; p < to; p += on + off) Fill(layer, rect(p, std::min(p + on, to), 0), core_);
 }
 
 SIZE GuideOverlay::LabelSize(const std::wstring& text) const {
     SIZE size{};
-    ::GetTextExtentPoint32W(buffer_, text.c_str(), static_cast<int>(text.size()), &size);
+    ::GetTextExtentPoint32W(crosshair_.buffer, text.c_str(), static_cast<int>(text.size()), &size);
     return SIZE{size.cx + 2 * Px(6), size.cy + 2 * Px(2)};
 }
 
-void GuideOverlay::DrawLabel(const std::wstring& text, POINT centre, COLORREF color) {
+std::wstring GuideOverlay::Amount(int pixels, int total) const {
+    if (!options_.percent) return std::to_wstring(pixels);
+    const double percent = total > 0 ? 100.0 * pixels / total : 0.0;
+    std::wstring text = log::dformat(L"{:.1f}", percent);
+    if (text.size() > 2 && text.compare(text.size() - 2, 2, L".0") == 0) text.resize(text.size() - 2);
+    return text + L"%";
+}
+
+void GuideOverlay::DrawLabel(Layer& layer, const std::wstring& text, POINT centre, COLORREF line,
+                             bool filled) {
+    const COLORREF back = Visible(options_.labels.back(dark_));
+    const COLORREF color = Visible(options_.labels.text(dark_, line));
     const SIZE size = LabelSize(text);
     const int maxX = std::max(0, static_cast<int>(area_.right - area_.left - size.cx));
     const int maxY = std::max(0, static_cast<int>(area_.bottom - area_.top - size.cy));
@@ -295,53 +370,66 @@ void GuideOverlay::DrawLabel(const std::wstring& text, POINT centre, COLORREF co
     r.top = std::clamp(static_cast<int>(centre.y - size.cy / 2), 0, maxY);
     r.right = r.left + size.cx;
     r.bottom = r.top + size.cy;
-    drawn_.push_back(r);
+    layer.drawn.push_back(r);
 
-    const HGDIOBJ brush = ::SelectObject(buffer_, ::GetStockObject(DC_BRUSH));
-    const HGDIOBJ pen = ::SelectObject(buffer_, ::GetStockObject(DC_PEN));
-    ::SetDCBrushColor(buffer_, kPaper);
-    ::SetDCPenColor(buffer_, color);
-    ::RoundRect(buffer_, r.left, r.top, r.right, r.bottom, Px(8), Px(8));
-    ::SelectObject(buffer_, pen);
-    ::SelectObject(buffer_, brush);
+    HDC dc = layer.buffer;
+    const HGDIOBJ brush = ::SelectObject(dc, ::GetStockObject(DC_BRUSH));
+    const HGDIOBJ pen = ::SelectObject(dc, ::GetStockObject(DC_PEN));
+    ::SetDCBrushColor(dc, filled ? color : back);
+    ::SetDCPenColor(dc, color);
+    ::RoundRect(dc, r.left, r.top, r.right, r.bottom, Px(8), Px(8));
+    ::SelectObject(dc, pen);
+    ::SelectObject(dc, brush);
 
-    ::SetTextColor(buffer_, color);
-    ::DrawTextW(buffer_, text.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    ::SetTextColor(dc, filled ? back : color);
+    ::DrawTextW(dc, text.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+}
+
+void GuideOverlay::Erase(Layer& layer) {
+    // Take back the previous drawing; it has to be refreshed on screen, too.
+    for (const RECT& r : layer.drawn) {
+        Fill(layer, r, kKey);
+        ::InvalidateRect(layer.hwnd, &r, FALSE);
+    }
+    layer.drawn.clear();
 }
 
 void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
-    // Take back the previous drawing; it has to be refreshed on screen, too.
-    for (const RECT& r : drawn_) {
-        Fill(r, kKey);
-        ::InvalidateRect(hwnd_, &r, FALSE);
-    }
-    drawn_.clear();
+    if (edges_.buffer) Erase(edges_);
+    Erase(crosshair_);
 
     RECT window = frame;
     ::OffsetRect(&window, -area_.left, -area_.top);
     const int line = std::max(1, Px(1));
+    const COLORREF accent = Visible(options_.crosshairLook.color(dark_));
+    const int areaW = area_.right - area_.left;
+    const int areaH = area_.bottom - area_.top;
 
     for (const AlignLine& a : guides.aligns) {
+        Layer& layer = edges_;
+        if (!layer.buffer) continue;
+        const LineLook& look = options_.edgeLook;
         const int origin = a.vertical ? area_.left : area_.top;
         const int cross = a.vertical ? area_.top : area_.left;
         int at = a.at - origin;
         // Just outside the edge, where the moving window does not hide it.
         if (a.kind == AlignKind::LowEdge) at -= line;
         // The edges of the work area themselves: just inside, or it is not seen.
-        const int size = a.vertical ? area_.right - area_.left : area_.bottom - area_.top;
+        const int size = a.vertical ? areaW : areaH;
         at = std::clamp(at, 0, std::max(0, size - line));
-        DrawLine(!a.vertical, at, a.from - cross - Px(12), a.to - cross + Px(12), kAccent,
-                 a.offset != 0);
+        const LineStyle style = AlignStyle(look.style, a.offset == 0);
+        DrawLine(layer, !a.vertical, at, a.from - cross - Px(12), a.to - cross + Px(12),
+                 Visible(look.color(dark_)), style);
     }
 
     for (const DistanceLine& d : guides.distances) {
         const int origin = d.horizontal ? area_.left : area_.top;
         const int cross = d.horizontal ? area_.top : area_.left;
-        const COLORREF color = d.nearest ? kAccent : kQuiet;
+        const COLORREF color = accent;
         const int at = d.at - cross;
         const int from = d.from - origin;
         const int to = d.to - origin;
-        DrawLine(d.horizontal, at, from, to, color, false);
+        DrawLine(crosshair_, d.horizontal, at, from, to, color, options_.crosshairLook.style);
 
         // Anchor at the edge of the work area.
         const int half = Px(4);
@@ -349,12 +437,12 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
         const int a = d.edgeAtFrom ? from : to - thick;
         const RECT anchor = d.horizontal ? RECT{a, at - half, a + thick, at + half + line}
                                          : RECT{at - half, a, at + half + line, a + thick};
-        drawn_.push_back(anchor);
-        Fill(anchor, color);
+        crosshair_.drawn.push_back(anchor);
+        Fill(crosshair_, anchor, color);
     }
     // Labels last, so that no line crosses a number.
     for (const DistanceLine& d : guides.distances) {
-        const std::wstring text = std::to_wstring(d.to - d.from);
+        const std::wstring text = Amount(d.to - d.from, d.horizontal ? areaW : areaH);
         const SIZE size = LabelSize(text);
         const int length = d.horizontal ? size.cx : size.cy;
         const int middle = d.from + (d.to - d.from) / 2;
@@ -363,28 +451,34 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
         // A gap too short for the number: put it beside the window's edge line.
         if (d.to - d.from < length + Px(8)) {
             if (d.horizontal) {
-                centre.x = d.edgeAtFrom ? size.cx / 2 : area_.right - area_.left - size.cx / 2;
+                centre.x = d.edgeAtFrom ? size.cx / 2 : areaW - size.cx / 2;
                 centre.y = window.top - size.cy;
             } else {
-                centre.y = d.edgeAtFrom ? size.cy / 2 : area_.bottom - area_.top - size.cy / 2;
+                centre.y = d.edgeAtFrom ? size.cy / 2 : areaH - size.cy / 2;
                 centre.x = window.left - size.cx;
             }
         }
-        DrawLabel(text, centre, d.nearest ? kAccent : kQuiet);
+        // The nearer side of each direction: filled, the farther one outlined.
+        DrawLabel(crosshair_, text, centre, accent, d.nearest);
     }
 
     // Position and size, under the lower left corner or above the upper one.
-    const std::wstring info = log::dformat(
-        L"{}, {}   {} \u00D7 {}", frame.left - area_.left, frame.top - area_.top,
-        frame.right - frame.left, frame.bottom - frame.top);
-    const SIZE size = LabelSize(info);
-    const int gap = Px(8);
-    int y = window.bottom + gap + size.cy / 2;
-    if (y + size.cy / 2 > area_.bottom - area_.top) y = window.top - gap - size.cy / 2;
-    if (y - size.cy / 2 >= 0) DrawLabel(info, POINT{window.left + size.cx / 2, y}, kAccent);
+    if (options_.crosshair) {
+        const std::wstring info = Amount(window.left, areaW) + L", " + Amount(window.top, areaH) +
+                                  L"   " + Amount(frame.right - frame.left, areaW) + L" × " +
+                                  Amount(frame.bottom - frame.top, areaH);
+        const SIZE size = LabelSize(info);
+        const int gap = Px(8);
+        int y = window.bottom + gap + size.cy / 2;
+        if (y + size.cy / 2 > areaH) y = window.top - gap - size.cy / 2;
+        if (y - size.cy / 2 >= 0) DrawLabel(crosshair_, info, POINT{window.left + size.cx / 2, y}, accent, false);
+    }
 
-    for (const RECT& r : drawn_) ::InvalidateRect(hwnd_, &r, FALSE);
-    ::UpdateWindow(hwnd_);
+    for (Layer* layer : {&edges_, &crosshair_}) {
+        if (!layer->buffer) continue;
+        for (const RECT& r : layer->drawn) ::InvalidateRect(layer->hwnd, &r, FALSE);
+        ::UpdateWindow(layer->hwnd);
+    }
 }
 
 LRESULT CALLBACK GuideOverlay::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -392,15 +486,15 @@ LRESULT CALLBACK GuideOverlay::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
         const auto* cs = reinterpret_cast<const CREATESTRUCTW*>(lParam);
         ::SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
     }
-    const auto* self = reinterpret_cast<const GuideOverlay*>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    const auto* layer = reinterpret_cast<const Layer*>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
 
     switch (msg) {
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC dc = ::BeginPaint(hwnd, &ps);
-        if (self && self->buffer_) {
+        if (layer && layer->buffer) {
             ::BitBlt(dc, ps.rcPaint.left, ps.rcPaint.top, ps.rcPaint.right - ps.rcPaint.left,
-                     ps.rcPaint.bottom - ps.rcPaint.top, self->buffer_, ps.rcPaint.left,
+                     ps.rcPaint.bottom - ps.rcPaint.top, layer->buffer, ps.rcPaint.left,
                      ps.rcPaint.top, SRCCOPY);
         }
         ::EndPaint(hwnd, &ps);

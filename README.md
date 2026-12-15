@@ -25,14 +25,20 @@ and no installer: one EXE that lives in the notification area.
 While a window is moved or resized, WinAlign draws on the desktop right behind it:
 
 - **Distances** to the four edges of the work area in pixels, the smaller one of
-  each direction in blue.
+  each direction with a filled label.
 - **Position and size** next to the window.
 - **Alignment** with the work area and other visible windows: dashed when an edge or centre is
   close, solid when it fits exactly.
 
+The crosshair (distances, position and size) and the edges (alignment) can be
+switched on and off independently of each other. The lines of an aligned centre
+are edges, but appear only when both are on: across the whole screen they look
+like a crosshair themselves.
+
 ## Snapping
 
-When the window is released at a dashed line, i.e. at most 8 pixels off (at
+When the window is released at a dashed line, i.e. at most 8 pixels (set with
+`edges.tolerance`) off (at
 100 % scaling), WinAlign puts it exactly there. A moved window keeps its size;
 of a resized one only the dragged edges snap.
 
@@ -48,6 +54,8 @@ administrator, too. Otherwise Windows does not report the movements.
 
 - **Double click on the tray icon:** settings window.
 - **Right click:** menu with settings, configuration file, log, About and Exit.
+- **`WinAlign.exe /settings`** (also `-settings` or `--settings`): opens the
+  settings window. If WinAlign is already running, the running instance opens it.
 
 Only one instance runs at a time.
 
@@ -59,8 +67,19 @@ the file by hand applies the changes right away.
 
 | Key           | Default | Meaning                                                  |
 |---------------|---------|----------------------------------------------------------|
-| `showGuides` | `true` | Guides while a window is moved or resized |
-| `showAlignment` | `true` | Also alignment with other windows |
+| `theme` | `"system"` | `system`, `light` or `dark`: settings window, tray menu and guides |
+| `showGuides` | `true` | Crosshair: distances, position and size while a window is moved or resized |
+| `showAlignment` | `true` | Edges: alignment lines with the work area and other windows |
+| `crosshair.colorLight` / `colorDark` | `"#1C6FE8"` | Colour of the crosshair in the light / dark theme |
+| `crosshair.opacity` | `100` | Opacity of the crosshair in percent (10-100) |
+| `crosshair.style` | `"solid"` | Line style: `solid`, `dashed` or `dotted` |
+| `crosshair.units` | `"px"` | Distances, position and size in `px` or `percent` of the work area |
+| `labels.backgroundLight` / `backgroundDark` | `"#FFFFFF"` / `"#202020"` | Background of the value boxes in the light / dark theme |
+| `labels.textLight` / `textDark` | `"auto"` | Text and border of the value boxes; `auto` = line colour |
+| `edges.colorLight` / `colorDark` | `"#1C6FE8"` | Colour of the edges in the light / dark theme |
+| `edges.opacity` | `100` | Opacity of the edges in percent (10-100) |
+| `edges.style` | `"auto"` | `auto` (dashed when close, solid when exact), `solid`, `dashed`, `dotted` |
+| `edges.tolerance` | `8` | How close an edge counts as aligned and snaps (pixels at 100 %, 0-50) |
 | `snap` | `true` | Snap to close edges when the window is released |
 | `logToFile`   | `false` | Also write the log to a file next to the configuration   |
 | `watchConfig` | `true`  | Reload the configuration as soon as the file is saved    |
