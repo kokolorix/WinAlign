@@ -11,6 +11,7 @@
 
 #include <algorithm>
 
+#include "DarkMode.h"
 #include "Log.h"
 
 namespace walign {
@@ -20,7 +21,7 @@ constexpr const wchar_t* kClassName = L"WinAlignGuides";
 
 constexpr COLORREF kKey    = RGB(1, 2, 3);        ///< Transparent.
 constexpr COLORREF kQuiet  = RGB(112, 112, 112);  ///< The farther sides.
-constexpr COLORREF kPaper  = RGB(255, 255, 255);  ///< Labels and the halo of the lines.
+constexpr COLORREF kPaper  = RGB(255, 255, 255);  ///< Background of the labels.
 
 /// A colour that can be drawn: the key colour itself would be transparent.
 COLORREF Visible(COLORREF c) {
@@ -137,6 +138,8 @@ void GuideOverlay::Begin(HWND window, const GuideOptions& options) {
     options_ = options;
     frame_ = RECT{};
     if (!VisibleFrame(window, start_)) start_ = RECT{};
+    // The middle of a line follows the app mode, so it reads like text there.
+    core_ = darkmode::AppsUseDarkTheme() ? RGB(255, 255, 255) : RGB(0, 0, 0);
     ::SetLayeredWindowAttributes(edges_.hwnd, kKey, Alpha(options_.edgeLook),
                                  LWA_COLORKEY | LWA_ALPHA);
     ::SetLayeredWindowAttributes(crosshair_.hwnd, kKey, Alpha(options_.crosshairLook),
@@ -321,10 +324,11 @@ void GuideOverlay::DrawLine(Layer& layer, bool horizontal, int at, int from, int
         return horizontal ? RECT{a, at - grow, b, at + width + grow}
                           : RECT{at - grow, a, at + width + grow, b};
     };
-    // The light halo keeps the line visible on a background of any colour.
+    // A coloured line on each side and the middle in white or black (by app
+    // mode): the contrast keeps the line visible on a background of any colour.
     const RECT outer = rect(from, to, halo);
     layer.drawn.push_back(outer);
-    Fill(layer, outer, kPaper);
+    Fill(layer, outer, color);
 
     int on = 0;
     int off = 0;
@@ -334,10 +338,10 @@ void GuideOverlay::DrawLine(Layer& layer, bool horizontal, int at, int from, int
     default: break;
     }
     if (on <= 0) {
-        Fill(layer, rect(from, to, 0), color);
+        Fill(layer, rect(from, to, 0), core_);
         return;
     }
-    for (int p = from; p < to; p += on + off) Fill(layer, rect(p, std::min(p + on, to), 0), color);
+    for (int p = from; p < to; p += on + off) Fill(layer, rect(p, std::min(p + on, to), 0), core_);
 }
 
 SIZE GuideOverlay::LabelSize(const std::wstring& text) const {

@@ -127,6 +127,7 @@ private:
     std::vector<RECT> others_;      ///< Frames of the windows to align with.
 
     HFONT    font_ = nullptr;       ///< Label font for \ref dpi_, in both buffers.
+    COLORREF core_ = RGB(0, 0, 0);  ///< Middle of the lines: white in dark mode, black in light.
 };
 
 }  // namespace walign
