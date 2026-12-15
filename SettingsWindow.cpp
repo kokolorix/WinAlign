@@ -407,9 +407,20 @@ std::wstring HexColor(COLORREF c) {
 
 /// Reads a colour literal written by \ref HexColor; \c CLR_INVALID if it is none.
 COLORREF ColorOf(const std::wstring& literal) {
-    unsigned r = 0, g = 0, b = 0;
-    if (::swscanf(literal.c_str(), L"\"#%02x%02x%02x\"", &r, &g, &b) != 3) return CLR_INVALID;
-    return RGB(r, g, b);
+    if (literal.size() != 9 || literal[0] != L'"' || literal[1] != L'#' || literal[8] != L'"') {
+        return CLR_INVALID;
+    }
+    unsigned value = 0;
+    for (size_t i = 2; i < 8; ++i) {
+        const wchar_t c = literal[i];
+        unsigned digit = 0;
+        if (c >= L'0' && c <= L'9') digit = c - L'0';
+        else if (c >= L'a' && c <= L'f') digit = c - L'a' + 10;
+        else if (c >= L'A' && c <= L'F') digit = c - L'A' + 10;
+        else return CLR_INVALID;
+        value = value * 16 + digit;
+    }
+    return RGB((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF);
 }
 
 Item ColorChoice(const wchar_t* title, std::vector<std::wstring> path) {
