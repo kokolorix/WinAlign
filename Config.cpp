@@ -45,21 +45,33 @@ constexpr const char* kTemplate =
     "  // is close, solid when it fits exactly. Independent of the crosshair.\n"
     "  \"showAlignment\": true,\n"
     "\n"
-    "  // Look of the crosshair. color: \"#RRGGBB\"; opacity: 10 to 100 (percent);\n"
-    "  // style: \"solid\", \"dashed\" or \"dotted\"; units of the distances,\n"
-    "  // position and size: \"px\" or \"percent\" of the work area.\n"
+    "  // Look of the crosshair. colorLight, colorDark: \"#RRGGBB\" for the light\n"
+    "  // and the dark theme; opacity: 10 to 100 (percent); style: \"solid\",\n"
+    "  // \"dashed\" or \"dotted\"; units of the distances, position and size:\n"
+    "  // \"px\" or \"percent\" of the work area.\n"
     "  \"crosshair\": {\n"
-    "    \"color\": \"#1C6FE8\",\n"
+    "    \"colorLight\": \"#1C6FE8\",\n"
+    "    \"colorDark\": \"#1C6FE8\",\n"
     "    \"opacity\": 100,\n"
     "    \"style\": \"solid\",\n"
     "    \"units\": \"px\",\n"
+    "  },\n"
+    "\n"
+    "  // The boxes with the values on the crosshair, per theme: background and\n"
+    "  // text (with the border) as \"#RRGGBB\"; text \"auto\" takes the line colour.\n"
+    "  \"labels\": {\n"
+    "    \"backgroundLight\": \"#FFFFFF\",\n"
+    "    \"textLight\": \"auto\",\n"
+    "    \"backgroundDark\": \"#202020\",\n"
+    "    \"textDark\": \"auto\",\n"
     "  },\n"
     "\n"
     "  // Look of the edges, as above; style \"auto\" is dashed while an edge is\n"
     "  // close and solid when it fits exactly. tolerance: how close an edge has to\n"
     "  // be to count as aligned and to snap, in pixels at 100 % scaling (0 to 50).\n"
     "  \"edges\": {\n"
-    "    \"color\": \"#1C6FE8\",\n"
+    "    \"colorLight\": \"#1C6FE8\",\n"
+    "    \"colorDark\": \"#1C6FE8\",\n"
     "    \"opacity\": 100,\n"
     "    \"style\": \"auto\",\n"
     "    \"tolerance\": 8,\n"
@@ -101,7 +113,7 @@ COLORREF ParseColor(const std::wstring& text, COLORREF fallback) {
 }
 
 /**
- * \brief Reads \c color, \c opacity and \c style of one kind of guide.
+ * \brief Reads colours, \c opacity and \c style of one kind of guide.
  * \param object   The \c "crosshair" or \c "edges" object.
  * \param fallback Defaults for missing or unusable values.
  * \param autoOk   \c true if \c "auto" is a valid style.
@@ -109,7 +121,10 @@ COLORREF ParseColor(const std::wstring& text, COLORREF fallback) {
  */
 LineLook ReadLook(const json::Value& object, const LineLook& fallback, bool autoOk) {
     LineLook look;
-    look.color = ParseColor(object.text(L"color"), fallback.color);
+    // "color" alone, as written by earlier versions, counts for both themes.
+    const std::wstring both = object.text(L"color");
+    look.light = ParseColor(object.text(L"colorLight", both.c_str()), fallback.light);
+    look.dark = ParseColor(object.text(L"colorDark", both.c_str()), fallback.dark);
     look.opacity = std::clamp(
         static_cast<int>(std::lround(object.number(L"opacity", fallback.opacity))), 10, 100);
     const std::wstring style = object.text(L"style");
@@ -300,6 +315,14 @@ bool ConfigStore::ParseInto(const std::wstring& text, Config& out) {
     if (!crosshair || !crosshair->is(json::Value::Type::Object)) crosshair = &empty;
     out.crosshair = ReadLook(*crosshair, Config{}.crosshair, false);
     out.percent = crosshair->text(L"units", L"px") == L"percent";
+
+    const json::Value* labels = root.find(L"labels");
+    if (!labels || !labels->is(json::Value::Type::Object)) labels = &empty;
+    const LabelLook defaults;
+    out.labels.backLight = ParseColor(labels->text(L"backgroundLight"), defaults.backLight);
+    out.labels.backDark = ParseColor(labels->text(L"backgroundDark"), defaults.backDark);
+    out.labels.textLight = ParseColor(labels->text(L"textLight"), defaults.textLight);
+    out.labels.textDark = ParseColor(labels->text(L"textDark"), defaults.textDark);
 
     const json::Value* edges = root.find(L"edges");
     if (!edges || !edges->is(json::Value::Type::Object)) edges = &empty;

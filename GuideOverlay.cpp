@@ -137,7 +137,8 @@ void GuideOverlay::Begin(HWND window, const GuideOptions& options) {
     frame_ = RECT{};
     if (!VisibleFrame(window, start_)) start_ = RECT{};
     // The middle of a line follows the app mode, so it reads like text there.
-    core_ = darkmode::IsDark() ? RGB(255, 255, 255) : RGB(0, 0, 0);
+    dark_ = darkmode::IsDark();
+    core_ = dark_ ? RGB(255, 255, 255) : RGB(0, 0, 0);
     ::SetLayeredWindowAttributes(edges_.hwnd, kKey, Alpha(options_.edgeLook),
                                  LWA_COLORKEY | LWA_ALPHA);
     ::SetLayeredWindowAttributes(crosshair_.hwnd, kKey, Alpha(options_.crosshairLook),
@@ -357,8 +358,10 @@ std::wstring GuideOverlay::Amount(int pixels, int total) const {
     return text + L"%";
 }
 
-void GuideOverlay::DrawLabel(Layer& layer, const std::wstring& text, POINT centre, COLORREF color,
+void GuideOverlay::DrawLabel(Layer& layer, const std::wstring& text, POINT centre, COLORREF line,
                              bool filled) {
+    const COLORREF back = Visible(options_.labels.back(dark_));
+    const COLORREF color = Visible(options_.labels.text(dark_, line));
     const SIZE size = LabelSize(text);
     const int maxX = std::max(0, static_cast<int>(area_.right - area_.left - size.cx));
     const int maxY = std::max(0, static_cast<int>(area_.bottom - area_.top - size.cy));
@@ -372,13 +375,13 @@ void GuideOverlay::DrawLabel(Layer& layer, const std::wstring& text, POINT centr
     HDC dc = layer.buffer;
     const HGDIOBJ brush = ::SelectObject(dc, ::GetStockObject(DC_BRUSH));
     const HGDIOBJ pen = ::SelectObject(dc, ::GetStockObject(DC_PEN));
-    ::SetDCBrushColor(dc, filled ? color : core_);
+    ::SetDCBrushColor(dc, filled ? color : back);
     ::SetDCPenColor(dc, color);
     ::RoundRect(dc, r.left, r.top, r.right, r.bottom, Px(8), Px(8));
     ::SelectObject(dc, pen);
     ::SelectObject(dc, brush);
 
-    ::SetTextColor(dc, filled ? core_ : color);
+    ::SetTextColor(dc, filled ? back : color);
     ::DrawTextW(dc, text.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 }
 
@@ -398,7 +401,7 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
     RECT window = frame;
     ::OffsetRect(&window, -area_.left, -area_.top);
     const int line = std::max(1, Px(1));
-    const COLORREF accent = Visible(options_.crosshairLook.color);
+    const COLORREF accent = Visible(options_.crosshairLook.color(dark_));
     const int areaW = area_.right - area_.left;
     const int areaH = area_.bottom - area_.top;
 
@@ -416,7 +419,7 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
         at = std::clamp(at, 0, std::max(0, size - line));
         const LineStyle style = AlignStyle(look.style, a.offset == 0);
         DrawLine(layer, !a.vertical, at, a.from - cross - Px(12), a.to - cross + Px(12),
-                 Visible(look.color), style);
+                 Visible(look.color(dark_)), style);
     }
 
     for (const DistanceLine& d : guides.distances) {

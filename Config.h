@@ -24,11 +24,31 @@ enum class LineStyle {
     Dotted,  ///< Dotted.
 };
 
-/// Colour, opacity and style of one kind of guide.
+/// Colours, opacity and style of one kind of guide.
 struct LineLook {
-    COLORREF  color = RGB(28, 111, 232);  ///< Colour of the lines and labels.
+    COLORREF  light = RGB(28, 111, 232);  ///< Colour of the lines in the light theme.
+    COLORREF  dark = RGB(28, 111, 232);   ///< Colour of the lines in the dark theme.
     int       opacity = 100;              ///< 10 to 100 percent.
     LineStyle style = LineStyle::Solid;   ///< Line style.
+
+    /// \return The colour for the light or the dark theme.
+    COLORREF color(bool darkTheme) const { return darkTheme ? dark : light; }
+};
+
+/// Colours of the value boxes on the crosshair, per theme.
+struct LabelLook {
+    COLORREF backLight = RGB(255, 255, 255);  ///< Background in the light theme.
+    COLORREF backDark = RGB(32, 32, 32);      ///< Background in the dark theme.
+    COLORREF textLight = CLR_INVALID;         ///< Text and border; \c CLR_INVALID: the line colour.
+    COLORREF textDark = CLR_INVALID;          ///< The same in the dark theme.
+
+    /// \return The background for the light or the dark theme.
+    COLORREF back(bool darkTheme) const { return darkTheme ? backDark : backLight; }
+    /// \return Text colour for the theme, or \p line if it follows the lines.
+    COLORREF text(bool darkTheme, COLORREF line) const {
+        const COLORREF c = darkTheme ? textDark : textLight;
+        return c == CLR_INVALID ? line : c;
+    }
 };
 
 /// The complete user configuration.
@@ -38,7 +58,8 @@ struct Config {
     bool showAlignment = true;///< Edges: alignment lines with the work area and other windows.
     LineLook crosshair;       ///< Look of the crosshair, \c "crosshair" in the file.
     bool     percent = false; ///< Distances, position and size in percent of the work area.
-    LineLook edges{RGB(28, 111, 232), 100, LineStyle::Auto};  ///< Look of the edges, \c "edges".
+    LabelLook labels;         ///< Value boxes on the crosshair, \c "labels".
+    LineLook edges{RGB(28, 111, 232), RGB(28, 111, 232), 100, LineStyle::Auto};  ///< Look of the edges, \c "edges".
     int      toleranceDip = 8;///< An edge this close counts as aligned, and snaps (0 to 50).
     bool snap = true;         ///< Snap a window to a close edge when the movement ends.
     bool logToFile = false;   ///< Also write the debug log to \c %APPDATA%\\WinAlign\\WinAlign.exe-Debug.log.

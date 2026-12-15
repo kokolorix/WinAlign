@@ -423,16 +423,77 @@ COLORREF ColorOf(const std::wstring& literal) {
     return RGB((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF);
 }
 
-Item ColorChoice(const wchar_t* title, std::vector<std::wstring> path) {
-    const std::pair<const wchar_t*, COLORREF> colors[] = {
-        {L"Blue", RGB(0x1C, 0x6F, 0xE8)},   {L"Red", RGB(0xE8, 0x11, 0x23)},
-        {L"Green", RGB(0x10, 0x89, 0x3E)},  {L"Orange", RGB(0xF7, 0x63, 0x0C)},
-        {L"Purple", RGB(0x87, 0x64, 0xB8)}, {L"Magenta", RGB(0xE3, 0x00, 0x8C)},
+/// A named colour of a colour menu.
+struct NamedColor {
+    const wchar_t* name;
+    COLORREF color;
+};
+
+/// Colours for lines and text.
+const std::vector<NamedColor>& LineColors() {
+    static const std::vector<NamedColor> colors = {
+        {L"Blue", RGB(0x1C, 0x6F, 0xE8)},   {L"Cyan", RGB(0x00, 0xB7, 0xEB)},
+        {L"Green", RGB(0x10, 0x89, 0x3E)},  {L"Lime", RGB(0x9A, 0xE0, 0x00)},
+        {L"Yellow", RGB(0xFF, 0xE6, 0x00)}, {L"Gold", RGB(0xFF, 0xB9, 0x00)},
+        {L"Orange", RGB(0xF7, 0x63, 0x0C)}, {L"Red", RGB(0xE8, 0x11, 0x23)},
+        {L"Magenta", RGB(0xE3, 0x00, 0x8C)}, {L"Purple", RGB(0x87, 0x64, 0xB8)},
         {L"Gray", RGB(0x70, 0x70, 0x70)},   {L"Black", RGB(0x00, 0x00, 0x00)},
+        {L"White", RGB(0xFF, 0xFF, 0xFF)},
     };
+    return colors;
+}
+
+/// Colours for the background of the value boxes.
+const std::vector<NamedColor>& BackColors() {
+    static const std::vector<NamedColor> colors = {
+        {L"White", RGB(0xFF, 0xFF, 0xFF)},      {L"Light gray", RGB(0xF3, 0xF3, 0xF3)},
+        {L"Gray", RGB(0x70, 0x70, 0x70)},       {L"Dark gray", RGB(0x20, 0x20, 0x20)},
+        {L"Black", RGB(0x00, 0x00, 0x00)},
+    };
+    return colors;
+}
+
+/// The literal of "like the lines" for the text of the value boxes.
+constexpr const wchar_t* kAutoLiteral = L"\"auto\"";
+
+/**
+ * \brief Paints a colour square for a menu item.
+ * \param color The colour.
+ * \param size  Edge length in pixels.
+ * \return A 32 bpp bitmap with alpha that the caller deletes, or \c nullptr.
+ */
+HBITMAP MakeSwatch(COLORREF color, int size) {
+    BITMAPINFO bi{};
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+    bi.bmiHeader.biWidth = size;
+    bi.bmiHeader.biHeight = -size;  // top-down
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HBITMAP bitmap = ::CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!bitmap || !bits) return bitmap;
+
+    // Opaque, so premultiplied and straight alpha are the same. A grey border
+    // keeps white and black visible on either menu background.
+    const DWORD fill = 0xFF000000u | (GetRValue(color) << 16) | (GetGValue(color) << 8) | GetBValue(color);
+    const DWORD border = 0xFF808080u;
+    auto* px = static_cast<DWORD*>(bits);
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            const bool edge = x == 0 || y == 0 || x == size - 1 || y == size - 1;
+            px[y * size + x] = edge ? border : fill;
+        }
+    }
+    return bitmap;
+}
+
+Item ColorChoice(const wchar_t* title, const wchar_t* description, std::vector<std::wstring> path,
+                 const std::vector<NamedColor>& colors, bool likeLines = false) {
     std::vector<Option> options;
-    for (const auto& [name, c] : colors) options.push_back({name, json::Quote(HexColor(c))});
-    Item i = Choice(title, L"Lines and labels", std::move(path), std::move(options));
+    if (likeLines) options.push_back({L"Like the lines", kAutoLiteral});
+    for (const NamedColor& c : colors) options.push_back({c.name, json::Quote(HexColor(c.color))});
+    Item i = Choice(title, description, std::move(path), std::move(options));
     i.color = true;
     return i;
 }
@@ -481,7 +542,10 @@ std::vector<Page> BuildPages() {
                                   {L"Light", L"\"light\""},
                                   {L"Dark", L"\"dark\""}}));
         p.items.push_back(Header(L"Crosshair"));
-        p.items.push_back(ColorChoice(L"Colour", {L"crosshair", L"color"}));
+        p.items.push_back(ColorChoice(L"Colour in the light theme", L"Lines and values",
+                                      {L"crosshair", L"colorLight"}, LineColors()));
+        p.items.push_back(ColorChoice(L"Colour in the dark theme", L"Lines and values",
+                                      {L"crosshair", L"colorDark"}, LineColors()));
         p.items.push_back(OpacityChoice({L"crosshair", L"opacity"}));
         p.items.push_back(Choice(L"Line style", L"Distances to the edges of the screen",
                                  {L"crosshair", L"style"},
@@ -492,8 +556,20 @@ std::vector<Page> BuildPages() {
                                  {L"crosshair", L"units"},
                                  {{L"Pixels", L"\"px\""},
                                   {L"Percent of the screen", L"\"percent\""}}));
+        p.items.push_back(Header(L"Value boxes"));
+        p.items.push_back(ColorChoice(L"Background in the light theme", L"The boxes with the distances, position and size",
+                                      {L"labels", L"backgroundLight"}, BackColors()));
+        p.items.push_back(ColorChoice(L"Text in the light theme", L"Text and border",
+                                      {L"labels", L"textLight"}, LineColors(), true));
+        p.items.push_back(ColorChoice(L"Background in the dark theme", L"The boxes with the distances, position and size",
+                                      {L"labels", L"backgroundDark"}, BackColors()));
+        p.items.push_back(ColorChoice(L"Text in the dark theme", L"Text and border",
+                                      {L"labels", L"textDark"}, LineColors(), true));
         p.items.push_back(Header(L"Edges"));
-        p.items.push_back(ColorChoice(L"Colour", {L"edges", L"color"}));
+        p.items.push_back(ColorChoice(L"Colour in the light theme", L"Alignment lines",
+                                      {L"edges", L"colorLight"}, LineColors()));
+        p.items.push_back(ColorChoice(L"Colour in the dark theme", L"Alignment lines",
+                                      {L"edges", L"colorDark"}, LineColors()));
         p.items.push_back(OpacityChoice({L"edges", L"opacity"}));
         p.items.push_back(Choice(L"Line style", L"Of the alignment lines",
                                  {L"edges", L"style"},
@@ -569,10 +645,21 @@ std::wstring CurrentLiteral(const Config& c, const std::vector<std::wstring>& pa
                                             : L"\"system\"";
     }
     if (path.size() != 2) return std::wstring();
+    const std::wstring& key = path[1];
+    if (path[0] == L"labels") {
+        auto literal = [](COLORREF color) {
+            return color == CLR_INVALID ? std::wstring(kAutoLiteral) : json::Quote(HexColor(color));
+        };
+        if (key == L"backgroundLight") return literal(c.labels.backLight);
+        if (key == L"backgroundDark") return literal(c.labels.backDark);
+        if (key == L"textLight") return literal(c.labels.textLight);
+        if (key == L"textDark") return literal(c.labels.textDark);
+        return std::wstring();
+    }
     const bool cross = path[0] == L"crosshair";
     const LineLook& look = cross ? c.crosshair : c.edges;
-    const std::wstring& key = path[1];
-    if (key == L"color") return json::Quote(HexColor(look.color));
+    if (key == L"colorLight") return json::Quote(HexColor(look.light));
+    if (key == L"colorDark") return json::Quote(HexColor(look.dark));
     if (key == L"opacity") return std::to_wstring(look.opacity);
     if (key == L"style") return StyleLiteral(look.style);
     if (key == L"units") return c.percent ? L"\"percent\"" : L"\"px\"";
@@ -966,10 +1053,23 @@ void SettingsWindow::OpenChoice(int index) {
 
     HMENU menu = ::CreatePopupMenu();
     if (!menu) return;
+    std::vector<HBITMAP> swatches;
+    const int swatchPx = ::MulDiv(16, static_cast<int>(dpi_), 96);
     for (size_t i = 0; i < item.options.size(); ++i) {
         const bool selected = item.options[i].literal == item.literal;
-        ::AppendMenuW(menu, MF_STRING | (selected ? MF_CHECKED : 0), static_cast<UINT>(i + 1),
+        const UINT id = static_cast<UINT>(i + 1);
+        ::AppendMenuW(menu, MF_STRING | (selected ? MF_CHECKED : 0), id,
                       item.options[i].label.c_str());
+        const COLORREF c = item.color ? ColorOf(item.options[i].literal) : CLR_INVALID;
+        if (c == CLR_INVALID) continue;
+        if (HBITMAP swatch = MakeSwatch(c, swatchPx)) {
+            MENUITEMINFOW mii{};
+            mii.cbSize = sizeof(mii);
+            mii.fMask = MIIM_BITMAP;
+            mii.hbmpItem = swatch;
+            ::SetMenuItemInfoW(menu, id, FALSE, &mii);
+            swatches.push_back(swatch);
+        }
     }
     if (item.color) {
         ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -985,6 +1085,7 @@ void SettingsWindow::OpenChoice(int index) {
         menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON, pt.x,
         pt.y, hwnd_, nullptr));
     ::DestroyMenu(menu);
+    for (HBITMAP swatch : swatches) ::DeleteObject(swatch);
 
     std::wstring literal;
     if (picked == kCustom) {

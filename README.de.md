@@ -73,11 +73,13 @@ stehen; von Hand gespeicherte Änderungen wirken sofort.
 | `theme`       | `"system"` | `system`, `light` oder `dark`: Einstellungsfenster, Tray-Menü und Hilfslinien |
 | `showGuides`  | `true`   | Fadenkreuz: Abstände, Position und Größe beim Verschieben   |
 | `showAlignment` | `true` | Kanten: Ausrichtung am Arbeitsbereich und anderen Fenstern  |
-| `crosshair.color` | `"#1C6FE8"` | Farbe des Fadenkreuzes                                  |
+| `crosshair.colorLight` / `colorDark` | `"#1C6FE8"` | Farbe des Fadenkreuzes im hellen / dunklen Theme |
 | `crosshair.opacity` | `100` | Deckung des Fadenkreuzes in Prozent (10–100)                |
 | `crosshair.style` | `"solid"` | Linienstil: `solid`, `dashed` oder `dotted`             |
 | `crosshair.units` | `"px"` | Abstände, Position und Größe in `px` oder `percent` des Arbeitsbereichs |
-| `edges.color` | `"#1C6FE8"` | Farbe der Kanten                                            |
+| `labels.backgroundLight` / `backgroundDark` | `"#FFFFFF"` / `"#202020"` | Hintergrund der Wertekästchen im hellen / dunklen Theme |
+| `labels.textLight` / `textDark` | `"auto"` | Schrift und Rand der Wertekästchen; `auto` = Linienfarbe |
+| `edges.colorLight` / `colorDark` | `"#1C6FE8"` | Farbe der Kanten im hellen / dunklen Theme |
 | `edges.opacity` | `100`  | Deckung der Kanten in Prozent (10–100)                      |
 | `edges.style` | `"auto"` | `auto` (nah gestrichelt, genau durchgezogen), `solid`, `dashed`, `dotted` |
 | `edges.tolerance` | `8`  | Ab diesem Abstand gilt eine Kante als ausgerichtet und rastet ein (Pixel bei 100 %, 0–50) |

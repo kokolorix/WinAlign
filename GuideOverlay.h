@@ -17,7 +17,8 @@ struct GuideOptions {
     bool align = true;      ///< Draw the alignment lines at the edges.
     bool snap = true;       ///< Move the window onto a close alignment at the end.
     LineLook crosshairLook; ///< Colour, opacity and style of the crosshair.
-    LineLook edgeLook{RGB(28, 111, 232), 100, LineStyle::Auto};  ///< The same for the edges.
+    LineLook edgeLook{RGB(28, 111, 232), RGB(28, 111, 232), 100, LineStyle::Auto};  ///< The same for the edges.
+    LabelLook labels;       ///< Colours of the value boxes.
     bool percent = false;   ///< Distances, position and size in percent of the work area.
     int  toleranceDip = 8;  ///< An edge this close counts as aligned, and snaps.
 
@@ -107,7 +108,7 @@ private:
     void Erase(Layer& layer);
     void DrawLine(Layer& layer, bool horizontal, int at, int from, int to, COLORREF color,
                   LineStyle style);
-    void DrawLabel(Layer& layer, const std::wstring& text, POINT centre, COLORREF color,
+    void DrawLabel(Layer& layer, const std::wstring& text, POINT centre, COLORREF line,
                    bool filled);
     SIZE LabelSize(const std::wstring& text) const;
     std::wstring Amount(int pixels, int total) const;
@@ -128,7 +129,8 @@ private:
     std::vector<RECT> others_;      ///< Frames of the windows to align with.
 
     HFONT    font_ = nullptr;       ///< Label font for \ref dpi_, in both buffers.
-    COLORREF core_ = RGB(0, 0, 0);  ///< Middle of the lines and label background: white in dark mode, black in light.
+    bool     dark_ = false;         ///< The dark theme is in effect for this movement.
+    COLORREF core_ = RGB(0, 0, 0);  ///< Middle of the lines: white in the dark theme, black in the light one.
 };
 
 }  // namespace walign

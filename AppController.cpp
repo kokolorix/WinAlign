@@ -210,6 +210,7 @@ void AppController::BeginMove(HWND window) {
     options.snap = config.snap;
     options.crosshairLook = config.crosshair;
     options.edgeLook = config.edges;
+    options.labels = config.labels;
     options.percent = config.percent;
     options.toleranceDip = config.toleranceDip;
     guides_.Begin(window, options);
