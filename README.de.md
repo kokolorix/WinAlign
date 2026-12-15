@@ -31,6 +31,9 @@ WinAlign direkt dahinter auf den Desktop:
 - **Ausrichtung** am Arbeitsbereich und an anderen sichtbaren Fenstern: gestrichelt, wenn eine Kante
   oder Mitte nahe ist, durchgezogen, wenn sie genau passt.
 
+Fadenkreuz (Abstände, Position und Größe) und Kanten (Ausrichtung) lassen sich
+unabhängig voneinander ein- und ausschalten.
+
 ## Einrasten
 
 Wird das Fenster an einer gestrichelten Linie losgelassen, also höchstens
@@ -63,8 +66,8 @@ stehen; von Hand gespeicherte Änderungen wirken sofort.
 
 | Schlüssel     | Standard | Bedeutung                                                   |
 |---------------|----------|-------------------------------------------------------------|
-| `showGuides`  | `true`   | Hilfslinien beim Verschieben und bei Größenänderung         |
-| `showAlignment` | `true` | Zusätzlich die Ausrichtung an anderen Fenstern              |
+| `showGuides`  | `true`   | Fadenkreuz: Abstände, Position und Größe beim Verschieben   |
+| `showAlignment` | `true` | Kanten: Ausrichtung am Arbeitsbereich und anderen Fenstern  |
 | `snap`        | `true`   | Beim Loslassen an nahen Kanten einrasten                    |
 | `logToFile`   | `false`  | Log zusätzlich in eine Datei neben der Konfiguration        |
 | `watchConfig` | `true`   | Konfiguration neu laden, sobald die Datei gespeichert wird  |

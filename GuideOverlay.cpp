@@ -169,9 +169,10 @@ void GuideOverlay::Update() {
         End();
         return;
     }
-    if (!options_.show) return;
+    if (!options_.draws()) return;
     Guides guides = ComputeGuides(frame, area_, others_, Px(kToleranceDip));
     if (!options_.align) guides.aligns.clear();
+    if (!options_.crosshair) guides.distances.clear();
     Draw(guides, frame);
 }
 
@@ -187,7 +188,7 @@ bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
     const int height = area_.bottom - area_.top;
 
     CollectWindows();
-    if (!options_.show) {
+    if (!options_.draws()) {
         monitor_ = monitor;
         return true;
     }
@@ -374,14 +375,16 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
     }
 
     // Position and size, under the lower left corner or above the upper one.
-    const std::wstring info = log::dformat(
-        L"{}, {}   {} \u00D7 {}", frame.left - area_.left, frame.top - area_.top,
-        frame.right - frame.left, frame.bottom - frame.top);
-    const SIZE size = LabelSize(info);
-    const int gap = Px(8);
-    int y = window.bottom + gap + size.cy / 2;
-    if (y + size.cy / 2 > area_.bottom - area_.top) y = window.top - gap - size.cy / 2;
-    if (y - size.cy / 2 >= 0) DrawLabel(info, POINT{window.left + size.cx / 2, y}, kAccent);
+    if (options_.crosshair) {
+        const std::wstring info = log::dformat(
+            L"{}, {}   {} \u00D7 {}", frame.left - area_.left, frame.top - area_.top,
+            frame.right - frame.left, frame.bottom - frame.top);
+        const SIZE size = LabelSize(info);
+        const int gap = Px(8);
+        int y = window.bottom + gap + size.cy / 2;
+        if (y + size.cy / 2 > area_.bottom - area_.top) y = window.top - gap - size.cy / 2;
+        if (y - size.cy / 2 >= 0) DrawLabel(info, POINT{window.left + size.cx / 2, y}, kAccent);
+    }
 
     for (const RECT& r : drawn_) ::InvalidateRect(hwnd_, &r, FALSE);
     ::UpdateWindow(hwnd_);

@@ -12,9 +12,12 @@ namespace walign {
 
 /// What happens during and after a movement.
 struct GuideOptions {
-    bool show = true;   ///< Draw the guides.
-    bool align = true;  ///< Draw alignment lines, too.
-    bool snap = true;   ///< Move the window onto a close alignment at the end.
+    bool crosshair = true;  ///< Draw the distances to the work area, position and size.
+    bool align = true;      ///< Draw the alignment lines at the edges.
+    bool snap = true;       ///< Move the window onto a close alignment at the end.
+
+    /// \return \c true if anything is drawn at all.
+    bool draws() const { return crosshair || align; }
 };
 
 /**

@@ -376,11 +376,11 @@ std::vector<Page> BuildPages() {
     {
         Page p{L"Guides", 0xECC6, {}};
         p.items.push_back(Header(L"While a window is moved or resized"));
-        p.items.push_back(Toggle(L"Show guides",
+        p.items.push_back(Toggle(L"Show crosshair",
                                  L"Distance to the edges of the screen, position and size",
                                  {L"showGuides"}));
-        p.items.push_back(Toggle(L"Show alignment with other windows",
-                                 L"A line where edges meet: dashed when close, solid when exact",
+        p.items.push_back(Toggle(L"Show edges",
+                                 L"A line where edges meet the screen or other windows: dashed when close, solid when exact",
                                  {L"showAlignment"}));
         p.items.push_back(Header(L"When it is released"));
         p.items.push_back(Toggle(L"Snap to close edges",

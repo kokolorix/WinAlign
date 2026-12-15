@@ -135,7 +135,7 @@ void AppController::ApplyConfig() {
     const Config& config = ConfigStore::Instance().current();
     log::SetFileLogging(config.logToFile);
 
-    if (!config.showGuides && !config.snap) {
+    if (!config.showGuides && !config.showAlignment && !config.snap) {
         EndMove(false);
         mover_.Stop();
     } else if (!mover_.Start(hwnd_)) {

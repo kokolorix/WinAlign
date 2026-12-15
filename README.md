@@ -30,6 +30,9 @@ While a window is moved or resized, WinAlign draws on the desktop right behind i
 - **Alignment** with the work area and other visible windows: dashed when an edge or centre is
   close, solid when it fits exactly.
 
+The crosshair (distances, position and size) and the edges (alignment) can be
+switched on and off independently of each other.
+
 ## Snapping
 
 When the window is released at a dashed line, i.e. at most 8 pixels off (at
@@ -59,8 +62,8 @@ the file by hand applies the changes right away.
 
 | Key           | Default | Meaning                                                  |
 |---------------|---------|----------------------------------------------------------|
-| `showGuides` | `true` | Guides while a window is moved or resized |
-| `showAlignment` | `true` | Also alignment with other windows |
+| `showGuides` | `true` | Crosshair: distances, position and size while a window is moved or resized |
+| `showAlignment` | `true` | Edges: alignment lines with the work area and other windows |
 | `snap` | `true` | Snap to close edges when the window is released |
 | `logToFile`   | `false` | Also write the log to a file next to the configuration   |
 | `watchConfig` | `true`  | Reload the configuration as soon as the file is saved    |
