@@ -52,6 +52,8 @@ administrator, too. Otherwise Windows does not report the movements.
 
 - **Double click on the tray icon:** settings window.
 - **Right click:** menu with settings, configuration file, log, About and Exit.
+- **`WinAlign.exe /settings`** (also `-settings` or `--settings`): opens the
+  settings window. If WinAlign is already running, the running instance opens it.
 
 Only one instance runs at a time.
 

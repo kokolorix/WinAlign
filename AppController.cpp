@@ -31,6 +31,12 @@ constexpr UINT_PTR kTimerMoveAlive = 1;
 /// How long after a change from the settings window the watcher's report counts as its echo.
 constexpr ULONGLONG kQuietReloadMs = 2000;
 
+/// Registered message with which a second instance asks for the settings window.
+UINT ShowSettingsMessage() {
+    static const UINT msg = ::RegisterWindowMessageW(L"WinAlign.ShowSettings");
+    return msg;
+}
+
 }  // namespace
 
 AppController& AppController::Instance() {
@@ -84,6 +90,13 @@ bool AppController::Init(HINSTANCE instance) {
                           log::dformat(L"error {}", ::GetLastError()));
     }
 
+    // A second instance started with /settings asks for the settings window.
+    // Let it through even when we run elevated and it does not - this message
+    // only, not WM_COMMAND, which could end the program.
+    if (ShowSettingsMessage() != 0) {
+        ::ChangeWindowMessageFilterEx(hwnd_, ShowSettingsMessage(), MSGFLT_ALLOW, nullptr);
+    }
+
     if (!guides_.Create(instance)) {
         WRITE_WARNING_LOG(L"Guide window could not be created",
                           log::dformat(L"error {}", ::GetLastError()));
@@ -118,6 +131,21 @@ void AppController::Shutdown() {
     // Icons loaded with LoadImage belong to us (no LR_SHARED).
     if (trayIcon_) { ::DestroyIcon(trayIcon_); trayIcon_ = nullptr; }
     if (appIcon_)  { ::DestroyIcon(appIcon_);  appIcon_ = nullptr; }
+}
+
+void AppController::ShowSettings() {
+    if (hwnd_) ::PostMessageW(hwnd_, WM_COMMAND, kCmdSettings, 0);
+}
+
+bool AppController::ShowSettingsOfRunningInstance() {
+    const HWND other = ::FindWindowW(kClassName, nullptr);
+    if (!other || ShowSettingsMessage() == 0) return false;
+    // Only the foreground process may hand the foreground on; that is us,
+    // just started from the command line or a shortcut.
+    DWORD pid = 0;
+    ::GetWindowThreadProcessId(other, &pid);
+    if (pid) ::AllowSetForegroundWindow(pid);
+    return ::PostMessageW(other, ShowSettingsMessage(), 0, 0) != FALSE;
 }
 
 int AppController::RunMessageLoop() {
@@ -321,6 +349,11 @@ LRESULT AppController::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
     if (taskbarCreatedMsg_ != 0 && msg == taskbarCreatedMsg_) {
         WRITE_INFO_LOG(L"Taskbar recreated, adding the tray icon again");
         AddTrayIcon();
+        return 0;
+    }
+    if (ShowSettingsMessage() != 0 && msg == ShowSettingsMessage()) {
+        WRITE_DEBUG_LOG(L"Settings window requested by another instance");
+        HandleCommand(kCmdSettings);
         return 0;
     }
 

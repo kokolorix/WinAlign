@@ -56,6 +56,8 @@ nicht.
 
 - **Doppelklick auf das Tray-Icon:** Einstellungsfenster.
 - **Rechtsklick:** Menü mit Einstellungen, Konfigurationsdatei, Log, About und Exit.
+- **`WinAlign.exe /settings`** (auch `-settings` oder `--settings`): öffnet das
+  Einstellungsfenster. Läuft WinAlign schon, öffnet es die laufende Instanz.
 
 Es läuft immer nur eine Instanz.
 

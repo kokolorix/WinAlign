@@ -39,6 +39,15 @@ public:
      */
     int RunMessageLoop();
 
+    /// Opens the settings window as soon as the message loop runs.
+    void ShowSettings();
+
+    /**
+     * \brief Asks an instance that is already running to open its settings window.
+     * \return \c false if no running instance was found.
+     */
+    static bool ShowSettingsOfRunningInstance();
+
 private:
     static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
     LRESULT HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam);
