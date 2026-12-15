@@ -13,7 +13,7 @@ namespace walign {
 
 /// What happens during and after a movement.
 struct GuideOptions {
-    bool crosshair = true;  ///< Draw the distances, position, size and centre alignments.
+    bool crosshair = true;  ///< Draw the distances, position and size; centre alignments need it, too.
     bool align = true;      ///< Draw the alignment lines at the edges.
     bool snap = true;       ///< Move the window onto a close alignment at the end.
     LineLook crosshairLook; ///< Colour, opacity and style of the crosshair.
@@ -116,7 +116,7 @@ private:
     int  Px(int dip) const { return ::MulDiv(dip, static_cast<int>(dpi_), 96); }
 
     Layer    edges_;                ///< The edges, below the crosshair.
-    Layer    crosshair_;            ///< Distances, labels and centre lines.
+    Layer    crosshair_;            ///< Distances and labels.
     HWND     target_ = nullptr;     ///< The moving window.
     GuideOptions options_;          ///< What to do for this movement.
     HMONITOR monitor_ = nullptr;    ///< Monitor the overlay covers.

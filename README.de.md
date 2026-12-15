@@ -31,9 +31,10 @@ WinAlign direkt dahinter auf den Desktop:
 - **Ausrichtung** am Arbeitsbereich und an anderen sichtbaren Fenstern: gestrichelt, wenn eine Kante
   oder Mitte nahe ist, durchgezogen, wenn sie genau passt.
 
-Fadenkreuz (Abstände, Position und Größe sowie die Linien, wenn die Mitte
-ausgerichtet ist) und Kanten (Ausrichtung der Fensterkanten) lassen sich
-unabhängig voneinander ein- und ausschalten.
+Fadenkreuz (Abstände, Position und Größe) und Kanten (Ausrichtung) lassen sich
+unabhängig voneinander ein- und ausschalten. Die Linien einer ausgerichteten
+Mitte sind Kanten, erscheinen aber nur, wenn beides an ist: über den ganzen
+Bildschirm sehen sie selbst wie ein Fadenkreuz aus.
 
 ## Einrasten
 

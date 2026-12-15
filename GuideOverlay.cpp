@@ -206,10 +206,11 @@ void GuideOverlay::Update() {
     }
     if (!options_.draws()) return;
     Guides guides = ComputeGuides(frame, area_, others_, Px(options_.toleranceDip));
-    // A centre alignment runs through the middle of the window, across the
-    // whole screen when it is the work area's: it belongs to the crosshair.
+    // A centre alignment is an edge, but it runs through the middle of the
+    // window, across the whole screen when it is the work area's - it looks
+    // like a crosshair. So it is drawn as an edge, and only with the crosshair.
     std::erase_if(guides.aligns, [this](const AlignLine& a) {
-        return a.kind == AlignKind::Centre ? !options_.crosshair : !options_.align;
+        return !options_.align || (a.kind == AlignKind::Centre && !options_.crosshair);
     });
     if (!options_.crosshair) guides.distances.clear();
     Draw(guides, frame);
@@ -403,10 +404,9 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
     const int areaH = area_.bottom - area_.top;
 
     for (const AlignLine& a : guides.aligns) {
-        const bool centre = a.kind == AlignKind::Centre;
-        Layer& layer = centre ? crosshair_ : edges_;
+        Layer& layer = edges_;
         if (!layer.buffer) continue;
-        const LineLook& look = centre ? options_.crosshairLook : options_.edgeLook;
+        const LineLook& look = options_.edgeLook;
         const int origin = a.vertical ? area_.left : area_.top;
         const int cross = a.vertical ? area_.top : area_.left;
         int at = a.at - origin;
@@ -415,8 +415,7 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
         // The edges of the work area themselves: just inside, or it is not seen.
         const int size = a.vertical ? areaW : areaH;
         at = std::clamp(at, 0, std::max(0, size - line));
-        // Centre lines keep telling close from exact, whatever the crosshair's style.
-        const LineStyle style = AlignStyle(centre ? LineStyle::Auto : look.style, a.offset == 0);
+        const LineStyle style = AlignStyle(look.style, a.offset == 0);
         DrawLine(layer, !a.vertical, at, a.from - cross - Px(12), a.to - cross + Px(12),
                  Visible(look.color), style);
     }

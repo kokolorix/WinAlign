@@ -30,9 +30,10 @@ While a window is moved or resized, WinAlign draws on the desktop right behind i
 - **Alignment** with the work area and other visible windows: dashed when an edge or centre is
   close, solid when it fits exactly.
 
-The crosshair (distances, position and size, and the lines of an aligned
-centre) and the edges (alignment of the window's edges) can be switched on and
-off independently of each other.
+The crosshair (distances, position and size) and the edges (alignment) can be
+switched on and off independently of each other. The lines of an aligned centre
+are edges, but appear only when both are on: across the whole screen they look
+like a crosshair themselves.
 
 ## Snapping
 
