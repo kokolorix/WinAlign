@@ -9,6 +9,13 @@
 
 namespace walign {
 
+/// Light or dark for WinAlign's own windows, menus and guides.
+enum class ThemeMode {
+    System,  ///< Follow "Choose your default app mode" in Windows.
+    Light,   ///< Always light.
+    Dark,    ///< Always dark.
+};
+
 /// How a guide line is drawn.
 enum class LineStyle {
     Auto,    ///< Edges only: dashed while an alignment is close, solid when it is exact.
@@ -26,6 +33,7 @@ struct LineLook {
 
 /// The complete user configuration.
 struct Config {
+    ThemeMode theme = ThemeMode::System;  ///< \c "theme": \c "system", \c "light" or \c "dark".
     bool showGuides = true;   ///< Crosshair: distances to the work area, position and size.
     bool showAlignment = true;///< Edges: alignment lines with the work area and other windows.
     LineLook crosshair;       ///< Look of the crosshair, \c "crosshair" in the file.

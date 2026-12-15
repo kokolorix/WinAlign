@@ -26,6 +26,7 @@
 #pragma once
 
 #include "Common.h"
+#include "Config.h"
 
 namespace walign::darkmode {
 
@@ -50,6 +51,19 @@ void Init(HWND menuOwner);
  * \param window The window.
  */
 void AllowForWindow(HWND window);
+
+/**
+ * \brief Sets the theme chosen in the configuration.
+ *
+ * Light and dark force the popup menus (where uxtheme allows it) and decide
+ * \ref IsDark; System leaves both to Windows.
+ *
+ * \param mode The theme.
+ */
+void SetMode(ThemeMode mode);
+
+/// \return \c true if WinAlign is to be dark now: the configured theme, or Windows' app mode.
+bool IsDark();
 
 /**
  * \brief Reacts to a theme switch at run time.

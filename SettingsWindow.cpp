@@ -298,7 +298,7 @@ Theme MakeTheme(bool dark) {
 }
 
 /// \return \c true if Windows apps are set to dark (same source as DarkMode).
-bool AppsDark() { return darkmode::AppsUseDarkTheme(); }
+bool AppsDark() { return darkmode::IsDark(); }
 
 /// \return \c true while high contrast is on; then the system colours rule.
 bool HighContrast() {
@@ -474,6 +474,12 @@ std::vector<Page> BuildPages() {
     }
     {
         Page p{L"Appearance", 0xE790, {}};
+        p.items.push_back(Header(L"Theme"));
+        p.items.push_back(Choice(L"App theme", L"Settings window, tray menu and guides",
+                                 {L"theme"},
+                                 {{L"Use system setting", L"\"system\""},
+                                  {L"Light", L"\"light\""},
+                                  {L"Dark", L"\"dark\""}}));
         p.items.push_back(Header(L"Crosshair"));
         p.items.push_back(ColorChoice(L"Colour", {L"crosshair", L"color"}));
         p.items.push_back(OpacityChoice({L"crosshair", L"opacity"}));
@@ -557,6 +563,11 @@ std::wstring StyleLiteral(LineStyle style) {
 
 /// \return The value behind \p path in \p c as JSON text, for a Choice.
 std::wstring CurrentLiteral(const Config& c, const std::vector<std::wstring>& path) {
+    if (path.size() == 1 && path[0] == L"theme") {
+        return c.theme == ThemeMode::Light ? L"\"light\""
+               : c.theme == ThemeMode::Dark ? L"\"dark\""
+                                            : L"\"system\"";
+    }
     if (path.size() != 2) return std::wstring();
     const bool cross = path[0] == L"crosshair";
     const LineLook& look = cross ? c.crosshair : c.edges;
@@ -790,6 +801,7 @@ void SettingsWindow::Show(HINSTANCE instance, HWND controller) {
 void SettingsWindow::ConfigReloaded() {
     if (!hwnd_) return;
     LoadValues();
+    ApplyTheme();  // the theme may have been switched
     Invalidate();
 }
 

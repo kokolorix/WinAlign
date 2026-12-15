@@ -67,6 +67,7 @@ the file by hand applies the changes right away.
 
 | Key           | Default | Meaning                                                  |
 |---------------|---------|----------------------------------------------------------|
+| `theme` | `"system"` | `system`, `light` or `dark`: settings window, tray menu and guides |
 | `showGuides` | `true` | Crosshair: distances, position and size while a window is moved or resized |
 | `showAlignment` | `true` | Edges: alignment lines with the work area and other windows |
 | `crosshair.color` | `"#1C6FE8"` | Colour of the crosshair |

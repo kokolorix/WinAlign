@@ -162,6 +162,7 @@ int AppController::RunMessageLoop() {
 void AppController::ApplyConfig() {
     const Config& config = ConfigStore::Instance().current();
     log::SetFileLogging(config.logToFile);
+    darkmode::SetMode(config.theme);
 
     if (!config.showGuides && !config.showAlignment && !config.snap) {
         EndMove(false);

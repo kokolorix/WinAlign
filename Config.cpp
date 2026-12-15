@@ -32,6 +32,10 @@ constexpr const char* kTemplate =
     "// allowed. Saving the file applies the changes right away; the tray menu\n"
     "// command \"Reload configuration\" does the same by hand.\n"
     "{\n"
+    "  // Light or dark for the settings window, the tray menu and the guides:\n"
+    "  // \"system\" follows the app mode chosen in Windows, \"light\", \"dark\".\n"
+    "  \"theme\": \"system\",\n"
+    "\n"
     "  // Crosshair: while a window is moved or resized, show its distance to the\n"
     "  // edges of the screen, its position and its size.\n"
     "  \"showGuides\": true,\n"
@@ -284,6 +288,10 @@ bool ConfigStore::ParseInto(const std::wstring& text, Config& out) {
         return false;
     }
 
+    const std::wstring theme = root.text(L"theme", L"system");
+    out.theme = theme == L"light" ? ThemeMode::Light
+                : theme == L"dark" ? ThemeMode::Dark
+                                   : ThemeMode::System;
     out.showGuides = root.boolean(L"showGuides", true);
     out.showAlignment = root.boolean(L"showAlignment", true);
 

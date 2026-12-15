@@ -70,6 +70,7 @@ stehen; von Hand gespeicherte Änderungen wirken sofort.
 
 | Schlüssel     | Standard | Bedeutung                                                   |
 |---------------|----------|-------------------------------------------------------------|
+| `theme`       | `"system"` | `system`, `light` oder `dark`: Einstellungsfenster, Tray-Menü und Hilfslinien |
 | `showGuides`  | `true`   | Fadenkreuz: Abstände, Position und Größe beim Verschieben   |
 | `showAlignment` | `true` | Kanten: Ausrichtung am Arbeitsbereich und anderen Fenstern  |
 | `crosshair.color` | `"#1C6FE8"` | Farbe des Fadenkreuzes                                  |

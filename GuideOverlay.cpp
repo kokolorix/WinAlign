@@ -137,7 +137,7 @@ void GuideOverlay::Begin(HWND window, const GuideOptions& options) {
     frame_ = RECT{};
     if (!VisibleFrame(window, start_)) start_ = RECT{};
     // The middle of a line follows the app mode, so it reads like text there.
-    core_ = darkmode::AppsUseDarkTheme() ? RGB(255, 255, 255) : RGB(0, 0, 0);
+    core_ = darkmode::IsDark() ? RGB(255, 255, 255) : RGB(0, 0, 0);
     ::SetLayeredWindowAttributes(edges_.hwnd, kKey, Alpha(options_.edgeLook),
                                  LWA_COLORKEY | LWA_ALPHA);
     ::SetLayeredWindowAttributes(crosshair_.hwnd, kKey, Alpha(options_.crosshairLook),
