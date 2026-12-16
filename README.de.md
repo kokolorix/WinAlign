@@ -59,6 +59,7 @@ nicht.
 - **Rechtsklick:** Menü mit Einstellungen, Konfigurationsdatei, Backup, Log, About und Exit.
 - **`WinAlign.exe /settings`** (auch `-settings` oder `--settings`): öffnet das
   Einstellungsfenster. Läuft WinAlign schon, öffnet es die laufende Instanz.
+- **Exit** gibt es auch unten links im Einstellungsfenster, unter den Seiten.
 
 Es läuft immer nur eine Instanz.
 
@@ -90,7 +91,9 @@ stehen; von Hand gespeicherte Änderungen wirken sofort.
 ### Konfiguration zwischen Rechnern
 
 Jeder Rechner hat seine Konfiguration in `%APPDATA%`. Zwei Einträge im Tray-Menü
-verbinden sie, und beide erscheinen **nur, wo sie funktionieren**:
+verbinden sie, und beide erscheinen **nur, wo sie funktionieren**. Das Einstellungsfenster
+hat dieselben zwei unter *General → Backup*; dort stehen sie immer, ausgegraut und mit
+Begründung, wo sie nicht funktionieren:
 
 | Eintrag | Erscheint, wenn | Macht |
 |---|---|---|

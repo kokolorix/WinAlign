@@ -56,6 +56,7 @@ administrator, too. Otherwise Windows does not report the movements.
 - **Right click:** menu with settings, configuration file, backup, log, About and Exit.
 - **`WinAlign.exe /settings`** (also `-settings` or `--settings`): opens the
   settings window. If WinAlign is already running, the running instance opens it.
+- **Exit** is also at the bottom left of the settings window, below the pages.
 
 Only one instance runs at a time.
 
@@ -87,7 +88,9 @@ the file by hand applies the changes right away.
 ### Carrying the configuration between machines
 
 A machine keeps its configuration in `%APPDATA%`; a person keeps several machines. Two
-tray menu entries bridge that, and both appear **only where they can work**:
+tray menu entries bridge that, and both appear **only where they can work**. The settings
+window has the same two under *General → Backup*; there they are always listed, greyed out
+with the reason where they cannot work:
 
 | Entry | Appears when | Does |
 |---|---|---|

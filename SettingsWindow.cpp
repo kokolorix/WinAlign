@@ -32,6 +32,7 @@
 #include "JsonEdit.h"
 #include "Log.h"
 #include "Resource.h"
+#include "SettingsBackup.h"
 
 #pragma comment(lib, "comdlg32.lib")  // ChooseColor
 
@@ -86,6 +87,7 @@ constexpr float kNavTop = 64.0f;          ///< First navigation item.
 constexpr float kNavItemHeight = 36.0f;   ///< Height of a navigation item.
 constexpr float kNavItemGap = 4.0f;       ///< Space between navigation items.
 constexpr float kNavMargin = 12.0f;       ///< Left and right inset of the items.
+constexpr float kNavBottom = 12.0f;       ///< Space below the Exit item at the foot of the pane.
 constexpr float kContentPad = 40.0f;      ///< Left and right padding of the page.
 constexpr float kContentMaxWidth = 1000.0f;  ///< Cards do not grow past this.
 constexpr float kTitleTop = 20.0f;        ///< Top of the page title.
@@ -105,6 +107,11 @@ constexpr float kChoiceWidth = 220.0f;    ///< Drop-down button of a choice.
 constexpr float kSwatchSize = 16.0f;      ///< Colour square in a colour choice.
 constexpr float kWheelStep = 48.0f;       ///< Scroll distance of one wheel notch.
 /** \} */
+
+/// Timer that picks up the answer of the settings share probe, see SettingsBackup.h.
+constexpr UINT_PTR kTimerBackup = 1;
+/// How often that timer looks. It only reads the stored answer, it never asks the drive.
+constexpr UINT kBackupPollMs = 1000;
 
 /// \c DWMWA_USE_IMMERSIVE_DARK_MODE; 19 before Windows 10 20H1.
 constexpr DWORD kDwmDarkMode = 20;
@@ -327,7 +334,7 @@ struct Option {
 };
 
 /// Actions of \ref Kind::Action cards.
-enum class ActionId { None, OpenFile, OpenLog, OpenLogFolder, About, Exit };
+enum class ActionId { None, OpenFile, OpenLog, OpenLogFolder, About, Backup, Compare };
 
 /// One card (or heading) of a page.
 struct Item {
@@ -588,10 +595,11 @@ std::vector<Page> BuildPages() {
         p.items.push_back(Action(L"Open the configuration file",
                                  L"Everything on these pages lives there, with comments on every setting",
                                  ActionId::OpenFile, L"Open file"));
-        p.items.push_back(Header(L"Application"));
-        p.items.push_back(Action(L"Exit WinAlign",
-                                 L"No more guides and no snapping until it is started again",
-                                 ActionId::Exit, L"Exit"));
+        // The same two entries as in the tray menu. The descriptions are
+        // filled in by LoadBackupState, they depend on what the probe found.
+        p.items.push_back(Header(L"Backup"));
+        p.items.push_back(Action(L"Back up the configuration", L"", ActionId::Backup, L"Back up"));
+        p.items.push_back(Action(L"Compare with the backup", L"", ActionId::Compare, L"Compare"));
         pages.push_back(std::move(p));
     }
     {
@@ -688,6 +696,7 @@ std::wstring ChoiceText(const Item& item) {
 struct Target {
     enum Type {
         None, Nav, Control, InfoButton,
+        Exit,  ///< The Exit item at the foot of the navigation pane.
     } type = None;
     int index = -1;
 
@@ -719,10 +728,14 @@ private:
     void ApplyTheme();
     void ApplyBackdrop();
     void LoadValues();
+    bool LoadBackupState();
 
     void Layout();
     void Paint();
     void PaintNav();
+    void PaintNavItem(const D2D1_RECT_F& r, wchar_t glyph, const std::wstring& name,
+                      const Target& self, bool selected);
+    D2D1_RECT_F ExitRect() const;
     void PaintPage();
     void PaintCard(Item& item, bool enabled, const Target& self);
     void PaintToggle(const Item& item, bool enabled, bool hover, bool pressed);
@@ -796,6 +809,7 @@ private:
     std::wstring fileError_;       ///< The file does not parse; nothing can be written.
     std::wstring writeError_;      ///< The last write failed.
     D2D1_RECT_F infoButton_{};     ///< "Open file" of the InfoBar, page coordinates.
+    BackupAvailability backup_{};  ///< What the backup items were last set up for.
 };
 
 void SettingsWindow::Show(HINSTANCE instance, HWND controller) {
@@ -877,6 +891,11 @@ void SettingsWindow::Show(HINSTANCE instance, HWND controller) {
     ApplyBackdrop();
     ApplyTheme();
     darkmode::AllowForWindow(hwnd_);  // the menus of the drop-downs
+
+    // Ask once more whether the share is there; the timer picks the answer up
+    // when the worker has it, so opening the window never waits for the drive.
+    RefreshBackupStatus();
+    ::SetTimer(hwnd_, kTimerBackup, kBackupPollMs, nullptr);
 
     ::ShowWindow(hwnd_, SW_SHOWNORMAL);
     ::SetForegroundWindow(hwnd_);
@@ -1024,6 +1043,32 @@ void SettingsWindow::LoadValues() {
             if (item.kind == Kind::Choice) item.literal = CurrentLiteral(config, item.path);
         }
     }
+    backup_ = BackupStatus();
+    LoadBackupState();
+}
+
+bool SettingsWindow::LoadBackupState() {
+    const BackupAvailability now = BackupStatus();
+    const bool changed = now.folder != backup_.folder || now.comparer != backup_.comparer;
+    backup_ = now;
+
+    const std::wstring file = BackupFileName();
+    for (Page& page : pages_) {
+        for (Item& item : page.items) {
+            if (item.action == ActionId::Backup) {
+                item.description = backup_.folder
+                    ? L"As " + (file.empty() ? std::wstring(L"<computer>.config.jsonc") : file) +
+                          L" in " + BackupFolder()
+                    : std::wstring(kSettingsRoot) + L" is not reachable";
+            } else if (item.action == ActionId::Compare) {
+                item.description = !backup_.folder ? std::wstring(kSettingsRoot) + L" is not reachable"
+                                   : backup_.comparer
+                                       ? L"Opens " + BackupFolder() + L" against this computer in Beyond Compare"
+                                       : std::wstring(L"Beyond Compare 5 is not installed");
+            }
+        }
+    }
+    return changed;
 }
 
 bool SettingsWindow::WriteValue(const Item& item, const std::wstring& literal) {
@@ -1129,9 +1174,12 @@ void SettingsWindow::RunAction(ActionId action) {
     case ActionId::About:
         ::PostMessageW(controller_, WM_COMMAND, kCmdAbout, 0);
         break;
-    // The same as Exit in the tray menu.
-    case ActionId::Exit:
-        ::PostMessageW(controller_, WM_COMMAND, kCmdExit, 0);
+    // The same as in the tray menu; the controller reports in a balloon.
+    case ActionId::Backup:
+        ::PostMessageW(controller_, WM_COMMAND, kCmdBackupConfig, 0);
+        break;
+    case ActionId::Compare:
+        ::PostMessageW(controller_, WM_COMMAND, kCmdCompareConfig, 0);
         break;
     default:
         break;
@@ -1141,6 +1189,9 @@ void SettingsWindow::RunAction(ActionId action) {
 // --- Layout ----------------------------------------------------------------
 
 bool SettingsWindow::IsEnabled(const Item& item) const {
+    // Backup and comparison only where they can work, as in the tray menu.
+    if (item.action == ActionId::Backup) return backup_.folder;
+    if (item.action == ActionId::Compare) return backup_.folder && backup_.comparer;
     // A file that does not parse cannot be written either.
     return fileError_.empty() || item.kind == Kind::Action;
 }
@@ -1271,28 +1322,46 @@ void SettingsWindow::PaintNav() {
     for (size_t i = 0; i < pages_.size(); ++i) {
         const float y = kNavTop + static_cast<float>(i) * (kNavItemHeight + kNavItemGap);
         const D2D1_RECT_F r = D2D1::RectF(kNavMargin, y, kNavWidth - kNavMargin, y + kNavItemHeight);
-        const Target self{Target::Nav, static_cast<int>(i)};
-        const bool selected = static_cast<int>(i) == page_;
-
-        if (selected) {
-            FillRound(r, kRadius, hover_ == self ? theme_.subtleHover : theme_.subtleSelected);
-            // The accent pill on the left edge of the selected item.
-            FillRound(D2D1::RectF(r.left, y + 10.0f, r.left + 3.0f, y + kNavItemHeight - 10.0f),
-                      1.5f, theme_.accent);
-        } else if (pressed_ == self) {
-            FillRound(r, kRadius, theme_.subtleSelected);
-        } else if (hover_ == self) {
-            FillRound(r, kRadius, theme_.subtleHover);
-        }
-
-        const wchar_t glyph[2] = {pages_[i].glyph, 0};
-        Text(glyph, fmtIcon_.get(), D2D1::RectF(r.left + 16.0f, y, r.left + 36.0f, r.bottom),
-             theme_.text);
-        Text(pages_[i].name, fmtBody_.get(), D2D1::RectF(r.left + 48.0f, y, r.right - 8.0f, r.bottom),
-             theme_.text);
-
-        if (focusVisible_ && focus_ == self) PaintFocus(r, kRadius);
+        PaintNavItem(r, pages_[i].glyph, pages_[i].name, Target{Target::Nav, static_cast<int>(i)},
+                     static_cast<int>(i) == page_);
     }
+
+    // Exit sits apart at the foot of the pane, below a divider, where it
+    // cannot be mistaken for a page.
+    const D2D1_RECT_F exit = ExitRect();
+    brush_->SetColor(theme_.cardStroke);
+    target_->DrawLine(D2D1::Point2F(kNavMargin, exit.top - 8.0f),
+                      D2D1::Point2F(kNavWidth - kNavMargin, exit.top - 8.0f), brush_.get(), 1.0f);
+    PaintNavItem(exit, 0xE7E8 /* PowerButton */, L"Exit", Target{Target::Exit, 0}, false);
+}
+
+D2D1_RECT_F SettingsWindow::ExitRect() const {
+    // Never above the last page item, however small the window gets.
+    const float lastPage = kNavTop + static_cast<float>(pages_.size()) * (kNavItemHeight + kNavItemGap);
+    const float top = std::max(size_.height - kNavBottom - kNavItemHeight, lastPage + 16.0f);
+    return D2D1::RectF(kNavMargin, top, kNavWidth - kNavMargin, top + kNavItemHeight);
+}
+
+void SettingsWindow::PaintNavItem(const D2D1_RECT_F& r, wchar_t glyph, const std::wstring& name,
+                                  const Target& self, bool selected) {
+    if (selected) {
+        FillRound(r, kRadius, hover_ == self ? theme_.subtleHover : theme_.subtleSelected);
+        // The accent pill on the left edge of the selected item.
+        FillRound(D2D1::RectF(r.left, r.top + 10.0f, r.left + 3.0f, r.bottom - 10.0f),
+                  1.5f, theme_.accent);
+    } else if (pressed_ == self) {
+        FillRound(r, kRadius, theme_.subtleSelected);
+    } else if (hover_ == self) {
+        FillRound(r, kRadius, theme_.subtleHover);
+    }
+
+    const wchar_t text[2] = {glyph, 0};
+    Text(text, fmtIcon_.get(), D2D1::RectF(r.left + 16.0f, r.top, r.left + 36.0f, r.bottom),
+         theme_.text);
+    Text(name, fmtBody_.get(), D2D1::RectF(r.left + 48.0f, r.top, r.right - 8.0f, r.bottom),
+         theme_.text);
+
+    if (focusVisible_ && focus_ == self) PaintFocus(r, kRadius);
 }
 
 void SettingsWindow::PaintToggle(const Item& item, bool enabled, bool hover, bool pressed) {
@@ -1507,6 +1576,7 @@ Target SettingsWindow::HitTest(D2D1_POINT_2F pt) const {
                 return Target{Target::Nav, static_cast<int>(i)};
             }
         }
+        if (Contains(ExitRect(), pt)) return Target{Target::Exit, 0};
         return Target{};
     }
     if (pt.y < kCardsTop - 12.0f) return Target{};
@@ -1548,6 +1618,10 @@ void SettingsWindow::Activate(const Target& t) {
         break;
     case Target::InfoButton:
         ConfigStore::Instance().OpenInEditor();
+        break;
+    case Target::Exit:
+        // The same as Exit in the tray menu.
+        ::PostMessageW(controller_, WM_COMMAND, kCmdExit, 0);
         break;
     case Target::Control: {
         Item& item = pages_[page_].items[static_cast<size_t>(t.index)];
@@ -1591,6 +1665,7 @@ std::vector<Target> SettingsWindow::FocusOrder() const {
             order.push_back(Target{Target::Control, static_cast<int>(i)});
         }
     }
+    order.push_back(Target{Target::Exit, 0});
     return order;
 }
 
@@ -1820,7 +1895,27 @@ LRESULT SettingsWindow::Handle(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
     case WM_GETDLGCODE:
         return DLGC_WANTALLKEYS;
 
+    case WM_TIMER:
+        if (wParam == kTimerBackup) {
+            if (LoadBackupState()) {
+                // A backup item may have lost the focus it can no longer take.
+                if (focus_.type == Target::Control &&
+                    !IsEnabled(pages_[page_].items[static_cast<size_t>(focus_.index)])) {
+                    focus_ = Target{};
+                }
+                Invalidate();
+            }
+            return 0;
+        }
+        break;
+
+    case WM_ACTIVATE:
+        // Back from somewhere else: the share may have been mounted meanwhile.
+        if (LOWORD(wParam) != WA_INACTIVE) RefreshBackupStatus();
+        break;
+
     case WM_DESTROY:
+        ::KillTimer(hwnd_, kTimerBackup);
         DiscardTarget();
         hwnd_ = nullptr;
             writeError_.clear();
