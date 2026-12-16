@@ -139,9 +139,6 @@
     <Image Include="WinAlign.svg">
       <Filter>Resources</Filter>
     </Image>
-    <Image Include="WinAlignSmall.svg">
-      <Filter>Resources</Filter>
-    </Image>
     <Image Include="WinAlign48.png">
       <Filter>Resources</Filter>
     </Image>
