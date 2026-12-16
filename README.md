@@ -116,8 +116,10 @@ Build the `Docs` project, or run `doxygen WinAlign.dox`; the result is
 
 ### Icon
 
-`WinAlign.svg` is the source for 32 pixels and up, `WinAlignSmall.svg` for 16 to
-24. `WinAlign.ico` and the PNG files are rendered from them.
+`Tools\MakeIcon.py` draws every size of `WinAlign.ico` (16 to 256) on whole
+pixels, each with its own layout, and writes the PNG files and `WinAlign.svg`
+from the same data. Run `python Tools\MakeIcon.py` (needs Pillow) after
+changing `LAYOUTS` there.
 
 ## License
 
