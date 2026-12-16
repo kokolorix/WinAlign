@@ -223,6 +223,9 @@ if errorlevel 1 exit /b 1
     <ClInclude Include="Log.h">
       <DependentUpon>Log.cpp</DependentUpon>
     </ClInclude>
+    <ClInclude Include="SettingsBackup.h">
+      <DependentUpon>SettingsBackup.cpp</DependentUpon>
+    </ClInclude>
     <ClInclude Include="SettingsWindow.h">
       <DependentUpon>SettingsWindow.cpp</DependentUpon>
     </ClInclude>
@@ -245,6 +248,7 @@ if errorlevel 1 exit /b 1
     <ClCompile Include="Json.cpp" />
     <ClCompile Include="JsonEdit.cpp" />
     <ClCompile Include="Log.cpp" />
+    <ClCompile Include="SettingsBackup.cpp" />
     <ClCompile Include="SettingsWindow.cpp" />
     <ClCompile Include="WinAlign.cpp" />
     <ClCompile Include="pch.cpp">

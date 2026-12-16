@@ -53,7 +53,7 @@ administrator, too. Otherwise Windows does not report the movements.
 ## Use
 
 - **Double click on the tray icon:** settings window.
-- **Right click:** menu with settings, configuration file, log, About and Exit.
+- **Right click:** menu with settings, configuration file, backup, log, About and Exit.
 - **`WinAlign.exe /settings`** (also `-settings` or `--settings`): opens the
   settings window. If WinAlign is already running, the running instance opens it.
 
@@ -83,6 +83,30 @@ the file by hand applies the changes right away.
 | `snap` | `true` | Snap to close edges when the window is released |
 | `logToFile`   | `false` | Also write the log to a file next to the configuration   |
 | `watchConfig` | `true`  | Reload the configuration as soon as the file is saved    |
+
+### Carrying the configuration between machines
+
+A machine keeps its configuration in `%APPDATA%`; a person keeps several machines. Two
+tray menu entries bridge that, and both appear **only where they can work**:
+
+| Entry | Appears when | Does |
+|---|---|---|
+| *Back up configuration as `<COMPUTERNAME>`.config.jsonc* | `P:\Sachen\Settings` exists | copies `config.jsonc` to `P:\Sachen\Settings\WinAlign\<COMPUTERNAME>.config.jsonc` |
+| *Compare with the backup in Beyond Compare* | that folder exists **and** Beyond Compare 5 is installed | opens `P:\Sachen\Settings\WinAlign` against `%APPDATA%\WinAlign` |
+
+One file per machine, named after it, so one folder holds them all. The file is
+**copied**, not written afresh from the parsed values, so its comments survive. An existing
+backup for this computer is overwritten.
+
+Whether the share is mounted and Beyond Compare is installed is found out on a worker
+thread, once at startup and again after each time the menu closes; the menu only reads
+the answer and never waits for a network drive. A drive mounted while WinAlign runs shows
+up the next time the menu is opened. Beyond Compare is looked for in its registry key, its
+default install folder and `App Paths\BCompare.exe`; a path found only through the last
+one is accepted when the executable's version resource says 5.
+
+`P:\Sachen\Settings` is a single constant at the top of `SettingsBackup.h`. It is the same
+share and the same layout as in MinFlyout.
 
 ## Log
 

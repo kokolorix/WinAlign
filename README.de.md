@@ -56,7 +56,7 @@ nicht.
 ## Bedienung
 
 - **Doppelklick auf das Tray-Icon:** Einstellungsfenster.
-- **Rechtsklick:** Menü mit Einstellungen, Konfigurationsdatei, Log, About und Exit.
+- **Rechtsklick:** Menü mit Einstellungen, Konfigurationsdatei, Backup, Log, About und Exit.
 - **`WinAlign.exe /settings`** (auch `-settings` oder `--settings`): öffnet das
   Einstellungsfenster. Läuft WinAlign schon, öffnet es die laufende Instanz.
 
@@ -86,6 +86,30 @@ stehen; von Hand gespeicherte Änderungen wirken sofort.
 | `snap`        | `true`   | Beim Loslassen an nahen Kanten einrasten                    |
 | `logToFile`   | `false`  | Log zusätzlich in eine Datei neben der Konfiguration        |
 | `watchConfig` | `true`   | Konfiguration neu laden, sobald die Datei gespeichert wird  |
+
+### Konfiguration zwischen Rechnern
+
+Jeder Rechner hat seine Konfiguration in `%APPDATA%`. Zwei Einträge im Tray-Menü
+verbinden sie, und beide erscheinen **nur, wo sie funktionieren**:
+
+| Eintrag | Erscheint, wenn | Macht |
+|---|---|---|
+| *Back up configuration as `<COMPUTERNAME>`.config.jsonc* | `P:\Sachen\Settings` existiert | kopiert `config.jsonc` nach `P:\Sachen\Settings\WinAlign\<COMPUTERNAME>.config.jsonc` |
+| *Compare with the backup in Beyond Compare* | der Ordner existiert **und** Beyond Compare 5 installiert ist | öffnet `P:\Sachen\Settings\WinAlign` gegen `%APPDATA%\WinAlign` |
+
+Eine Datei pro Rechner, nach ihm benannt. Die Datei wird **kopiert**, nicht neu
+geschrieben, damit die Kommentare erhalten bleiben. Ein vorhandenes Backup dieses Rechners
+wird überschrieben.
+
+Ob das Share erreichbar und Beyond Compare installiert ist, wird in einem Worker-Thread
+ermittelt, beim Start und jedes Mal, nachdem das Menü geschlossen wurde; das Menü liest nur
+das Ergebnis und wartet nie auf ein Netzlaufwerk. Ein während der Laufzeit verbundenes
+Laufwerk erscheint beim nächsten Öffnen des Menüs. Beyond Compare wird im eigenen
+Registry-Schlüssel, im Standard-Installationsordner und unter `App Paths\BCompare.exe`
+gesucht; ein nur über letzteren gefundener Pfad zählt erst, wenn die Versionsressource 5 sagt.
+
+`P:\Sachen\Settings` ist eine einzige Konstante oben in `SettingsBackup.h` – dasselbe
+Share und dieselbe Ablage wie bei MinFlyout.
 
 ## Log
 

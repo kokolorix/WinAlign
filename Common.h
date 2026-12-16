@@ -36,6 +36,8 @@ constexpr UINT kCmdOpenLog       = 103;  ///< Open the log file.
 constexpr UINT kCmdOpenLogFolder = 104;  ///< Show the log file in Explorer.
 constexpr UINT kCmdAbout         = 105;  ///< Show the About dialog.
 constexpr UINT kCmdExit          = 106;  ///< End the program.
+constexpr UINT kCmdBackupConfig  = 107;  ///< Copy the configuration to the settings share.
+constexpr UINT kCmdCompareConfig = 108;  ///< Diff the settings share against this machine.
 /** @} */
 
 /// Timeout in milliseconds for \c SendMessageTimeout to foreign windows.
