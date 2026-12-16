@@ -143,10 +143,10 @@ Build the `Docs` project, or run `doxygen WinAlign.dox`; the result is
 
 ### Icon
 
-`Tools\MakeIcon.py` draws every size of `WinAlign.ico` (16 to 256) on whole
-pixels, each with its own layout, and writes the PNG files and `WinAlign.svg`
-from the same data. Run `python Tools\MakeIcon.py` (needs Pillow) after
-changing `LAYOUTS` there.
+The icon is maintained in `WinAlign.gfie` (Greenfish Icon Editor, each size
+with its own layers) and exported from there as `WinAlign.ico` and the PNG
+files. `WinAlign.svg` is drawn by hand after the 256 px image and has to be
+updated separately when the icon changes.
 
 ## License
 
