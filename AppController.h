@@ -78,6 +78,12 @@ private:
     void EndMove(bool snap);
 
     void OpenLogFile();
+
+    /// Copies the configuration file to the settings share, see SettingsBackup.h.
+    void BackupConfiguration();
+
+    /// Opens the settings share and the local configuration folder in Beyond Compare.
+    void CompareConfiguration();
     void ShowAbout();
 
     HINSTANCE     instance_ = nullptr;

@@ -14,6 +14,7 @@
 #include "DarkMode.h"
 #include "Log.h"
 #include "Resource.h"
+#include "SettingsBackup.h"
 #include "SettingsWindow.h"
 
 namespace walign {
@@ -105,6 +106,10 @@ bool AppController::Init(HINSTANCE instance) {
     ConfigStore::Instance().Reload();  // creates the template on first run
     ApplyConfig();
     AddTrayIcon();
+
+    // Is the settings share there, is Beyond Compare installed? Asked on a
+    // worker, so the tray menu has an answer without ever waiting for one.
+    RefreshBackupStatus();
 
     const Config& config = ConfigStore::Instance().current();
     if (config.hasError()) {
@@ -276,6 +281,25 @@ void AppController::ShowTrayMenu() {
     ::AppendMenuW(menu, MF_STRING, kCmdSettings, L"Settings...");
     ::AppendMenuW(menu, MF_STRING, kCmdOpenConfig, L"Open configuration");
     ::AppendMenuW(menu, MF_STRING, kCmdReloadConfig, L"Reload configuration");
+
+    // Only where they can work. The answer comes from the last probe and is
+    // never asked for here - the share is a network drive, and a menu that
+    // waits for one to answer is a menu that hangs. See SettingsBackup.h.
+    const BackupAvailability backup = BackupStatus();
+    if (backup.folder) {
+        ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+
+        const std::wstring file = BackupFileName();
+        std::wstring label = L"Back up configuration";
+        if (!file.empty()) label += L" as " + file;
+        ::AppendMenuW(menu, MF_STRING, kCmdBackupConfig, label.c_str());
+
+        if (backup.comparer) {
+            ::AppendMenuW(menu, MF_STRING, kCmdCompareConfig,
+                          L"Compare with the backup in Beyond Compare");
+        }
+    }
+
     ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     ::AppendMenuW(menu, MF_STRING, kCmdOpenLog, L"Open log");
     ::AppendMenuW(menu, MF_STRING, kCmdOpenLogFolder, L"Open log folder");
@@ -293,6 +317,11 @@ void AppController::ShowTrayMenu() {
     ::TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, hwnd_, nullptr);
     ::PostMessageW(hwnd_, WM_NULL, 0, 0);
     ::DestroyMenu(menu);
+
+    // For the next time the menu is opened. A share mounted while the
+    // application runs therefore shows up on the second open rather than
+    // needing a restart, and nobody waits for the drive to answer.
+    RefreshBackupStatus();
 }
 
 // --- Commands --------------------------------------------------------------
@@ -307,6 +336,23 @@ void AppController::OpenLogFile() {
     WRITE_DEBUG_LOG(L"Open log", path);
     if (!log::OpenLog(hwnd_)) {
         ShowTrayBalloon(L"WinAlign", L"The log file could not be opened.", true);
+    }
+}
+
+void AppController::BackupConfiguration() {
+    std::wstring target;
+    std::wstring error;
+    if (SaveConfigurationBackup(target, error)) {
+        ShowTrayBalloon(L"Configuration backed up", target, false);
+    } else {
+        ShowTrayBalloon(L"Backup failed", error, true);
+    }
+}
+
+void AppController::CompareConfiguration() {
+    std::wstring error;
+    if (!CompareConfigurationFolders(error)) {
+        ShowTrayBalloon(L"Comparison failed", error, true);
     }
 }
 
@@ -333,6 +379,8 @@ bool AppController::HandleCommand(UINT command) {
             ShowTrayBalloon(L"WinAlign", L"The log folder could not be opened.", true);
         }
         return true;
+    case kCmdBackupConfig: BackupConfiguration(); return true;
+    case kCmdCompareConfig: CompareConfiguration(); return true;
     case kCmdAbout:        ShowAbout(); return true;
     case kCmdExit:         ::PostQuitMessage(0); return true;
     default:               return false;

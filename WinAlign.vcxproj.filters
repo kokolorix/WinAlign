@@ -60,6 +60,9 @@
     <ClInclude Include="Log.h">
       <Filter>Application</Filter>
     </ClInclude>
+    <ClInclude Include="SettingsBackup.h">
+      <Filter>Configuration</Filter>
+    </ClInclude>
     <ClInclude Include="SettingsWindow.h">
       <Filter>User interface</Filter>
     </ClInclude>
@@ -90,6 +93,9 @@
       <Filter>Application</Filter>
     </ClCompile>
     <ClCompile Include="Config.cpp">
+      <Filter>Configuration</Filter>
+    </ClCompile>
+    <ClCompile Include="SettingsBackup.cpp">
       <Filter>Configuration</Filter>
     </ClCompile>
     <ClCompile Include="ConfigWatcher.cpp">
