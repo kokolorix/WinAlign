@@ -534,6 +534,9 @@ std::vector<Page> BuildPages() {
         p.items.push_back(Choice(L"Alignment tolerance",
                                  L"How close an edge has to be to count as aligned and to snap",
                                  {L"edges", L"tolerance"}, std::move(tolerance), L" px"));
+        p.items.push_back(Toggle(L"Edges across all monitors",
+                                 L"Also align with windows on the other monitors; also in the tray menu",
+                                 {L"edges", L"acrossMonitors"}));
         p.items.push_back(Header(L"When it is released"));
         p.items.push_back(Toggle(L"Snap to close edges",
                                  L"Edges of the screen and of other windows; hold Ctrl to skip",
@@ -630,6 +633,7 @@ bool CurrentValue(const Config& c, const std::vector<std::wstring>& path) {
     if (key == L"showGuides") return c.showGuides;
     if (key == L"showAlignment") return c.showAlignment;
     if (key == L"snap") return c.snap;
+    if (key == L"acrossMonitors") return c.acrossMonitors;
     if (key == L"watchConfig") return c.watchConfig;
     if (key == L"logToFile") return c.logToFile;
     return false;

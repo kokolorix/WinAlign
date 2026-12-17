@@ -35,6 +35,11 @@ switched on and off independently of each other. The lines of an aligned centre
 are edges, but appear only when both are on: across the whole screen they look
 like a crosshair themselves.
 
+Normally only the windows on the same monitor count. With **Edges across all
+monitors** (tray menu or settings, `edges.acrossMonitors`) the windows on the
+other monitors do as well: the line then runs across the gap between the
+screens, and the window snaps to them, too. The crosshair stays on its monitor.
+
 ## Snapping
 
 When the window is released at a dashed line, i.e. at most 8 pixels (set with
@@ -55,7 +60,7 @@ administrator, too. Otherwise Windows does not report the movements.
 ## Use
 
 - **Double click on the tray icon:** settings window.
-- **Right click:** menu with *Paused*, settings, configuration file, backup, log, About and Exit.
+- **Right click:** menu with *Paused*, *Edges across all monitors*, settings, configuration file, backup, log, About and Exit.
 - **Paused** (top of the tray menu, as in MinFlyout): no guides and no snapping until it
   is clicked again; window movements are not watched meanwhile. The tooltip of the tray
   icon says *Paused*. Every start begins unpaused.
@@ -86,6 +91,7 @@ the file by hand applies the changes right away.
 | `edges.opacity` | `100` | Opacity of the edges in percent (10-100) |
 | `edges.style` | `"auto"` | `auto` (dashed when close, solid when exact), `solid`, `dashed`, `dotted` |
 | `edges.tolerance` | `8` | How close an edge counts as aligned and snaps (pixels at 100 %, 0-50) |
+| `edges.acrossMonitors` | `false` | Also align with windows on the other monitors (also in the tray menu) |
 | `snap` | `true` | Snap to close edges when the window is released |
 | `logToFile`   | `false` | Also write the log to a file next to the configuration   |
 | `watchConfig` | `true`  | Reload the configuration as soon as the file is saved    |

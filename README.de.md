@@ -36,6 +36,12 @@ unabhängig voneinander ein- und ausschalten. Die Linien einer ausgerichteten
 Mitte sind Kanten, erscheinen aber nur, wenn beides an ist: über den ganzen
 Bildschirm sehen sie selbst wie ein Fadenkreuz aus.
 
+Normalerweise zählen nur die Fenster auf demselben Monitor. Mit **Edges across
+all monitors** (Tray-Menü oder Einstellungen, `edges.acrossMonitors`) auch die
+auf den anderen Monitoren: die Linie läuft dann über die Lücke zwischen den
+Bildschirmen, und das Fenster rastet auch dort ein. Das Fadenkreuz bleibt auf
+seinem Monitor.
+
 ## Einrasten
 
 Wird das Fenster an einer gestrichelten Linie losgelassen, also höchstens
@@ -58,7 +64,7 @@ nicht.
 ## Bedienung
 
 - **Doppelklick auf das Tray-Icon:** Einstellungsfenster.
-- **Rechtsklick:** Menü mit *Paused*, Einstellungen, Konfigurationsdatei, Backup, Log, About und Exit.
+- **Rechtsklick:** Menü mit *Paused*, *Edges across all monitors*, Einstellungen, Konfigurationsdatei, Backup, Log, About und Exit.
 - **Paused** (oben im Tray-Menü, wie bei MinFlyout): keine Hilfslinien und kein Einrasten,
   bis der Eintrag nochmals angeklickt wird; Fensterbewegungen werden solange nicht
   beobachtet. Der Tooltip des Tray-Icons zeigt *Paused*. Jeder Start beginnt unpausiert.
@@ -89,6 +95,7 @@ stehen; von Hand gespeicherte Änderungen wirken sofort.
 | `edges.opacity` | `100`  | Deckung der Kanten in Prozent (10–100)                      |
 | `edges.style` | `"auto"` | `auto` (nah gestrichelt, genau durchgezogen), `solid`, `dashed`, `dotted` |
 | `edges.tolerance` | `8`  | Ab diesem Abstand gilt eine Kante als ausgerichtet und rastet ein (Pixel bei 100 %, 0–50) |
+| `edges.acrossMonitors` | `false` | Auch an Fenstern auf den anderen Monitoren ausrichten (auch im Tray-Menü) |
 | `snap`        | `true`   | Beim Loslassen an nahen Kanten einrasten                    |
 | `logToFile`   | `false`  | Log zusätzlich in eine Datei neben der Konfiguration        |
 | `watchConfig` | `true`   | Konfiguration neu laden, sobald die Datei gespeichert wird  |
