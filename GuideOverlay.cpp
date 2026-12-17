@@ -154,7 +154,7 @@ void GuideOverlay::Snap() {
     Update();  // the last step may not have been reported
     if (!target_) return;
 
-    const Guides guides = ComputeGuides(frame_, area_, others_, Px(options_.toleranceDip));
+    const Guides guides = ComputeGuides(start_, frame_, area_, others_, Px(options_.toleranceDip));
     const RECT to = ComputeSnap(start_, frame_, guides.aligns);
     RECT window{};
     if (::EqualRect(&to, &frame_) || !::GetWindowRect(target_, &window)) return;
@@ -204,7 +204,7 @@ void GuideOverlay::Update() {
         return;
     }
     if (!options_.draws()) return;
-    Guides guides = ComputeGuides(frame, area_, others_, Px(options_.toleranceDip));
+    Guides guides = ComputeGuides(start_, frame, area_, others_, Px(options_.toleranceDip));
     // A centre alignment is an edge, but it runs through the middle of the
     // window, across the whole screen when it is the work area's - it looks
     // like a crosshair. So it is drawn as an edge, and only with the crosshair.

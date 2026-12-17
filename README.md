@@ -40,7 +40,9 @@ like a crosshair themselves.
 When the window is released at a dashed line, i.e. at most 8 pixels (set with
 `edges.tolerance`) off (at
 100 % scaling), WinAlign puts it exactly there. A moved window keeps its size;
-of a resized one only the dragged edges snap.
+of a resized one only the dragged edges snap. A dragged edge also snaps to the
+centre of another window or of the screen, so a window can be made half as
+large as the one below it.
 
 Hold **Ctrl** while releasing to leave the window where it is. If Windows itself
 has docked or maximized it at the edge of the screen, WinAlign does not interfere.

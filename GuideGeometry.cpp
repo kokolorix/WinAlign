@@ -39,9 +39,17 @@ void AddDistances(const Span& w, const Span& area, bool horizontal, Guides& out)
     }
 }
 
-/// Adds the alignments of one axis: edges first, the centre only if no edge matches.
+/// Which sides of one axis a resize drags; a moved window drags neither.
+enum class Dragged { None, Low, High };
+
+/**
+ * Adds the alignments of one axis: edges first, the centre only if no edge
+ * matches. The edge a resize drags also aligns with the centres of the other
+ * windows and the work area, so a window can be made half as large as one
+ * below it; at the same offset an edge wins.
+ */
 void AddAligns(const Span& w, const Span& area, const std::vector<RECT>& others, bool x,
-               int tolerance, Guides& out) {
+               int tolerance, Dragged dragged, Guides& out) {
     auto closest = [&](int edge, AlignKind kind) {
         AlignLine best;
         bool found = false;
@@ -63,7 +71,15 @@ void AddAligns(const Span& w, const Span& area, const std::vector<RECT>& others,
                 consider(o.hi, o);
             }
         }
-        if (kind == AlignKind::Centre) consider(area.centre(), area);
+        const bool dragging = (kind == AlignKind::LowEdge && dragged == Dragged::Low) ||
+                              (kind == AlignKind::HighEdge && dragged == Dragged::High);
+        if (dragging) {
+            for (const RECT& r : others) {
+                const Span o = Along(r, x);
+                consider(o.centre(), o);
+            }
+        }
+        if (kind == AlignKind::Centre || dragging) consider(area.centre(), area);
         if (found) out.aligns.push_back(best);
         return found;
     };
@@ -73,16 +89,33 @@ void AddAligns(const Span& w, const Span& area, const std::vector<RECT>& others,
     if (!low && !high) closest(w.centre(), AlignKind::Centre);
 }
 
+/// Whether \p now is \p start resized; moving changes both sides of an axis.
+bool Resized(const RECT& start, const RECT& now) {
+    const bool left = start.left != now.left;
+    const bool right = start.right != now.right;
+    const bool top = start.top != now.top;
+    const bool bottom = start.bottom != now.bottom;
+    return (left || right || top || bottom) && !(left && right) && !(top && bottom);
+}
+
+/// The side of one axis a resize from \p start to \p now drags.
+Dragged DraggedSide(const RECT& start, const RECT& now, bool x) {
+    if (!Resized(start, now)) return Dragged::None;
+    const Span s = Along(start, x);
+    const Span n = Along(now, x);
+    return s.lo != n.lo ? Dragged::Low : s.hi != n.hi ? Dragged::High : Dragged::None;
+}
+
 }  // namespace
 
-Guides ComputeGuides(const RECT& moving, const RECT& area, const std::vector<RECT>& others,
-                     int tolerance) {
+Guides ComputeGuides(const RECT& start, const RECT& moving, const RECT& area,
+                     const std::vector<RECT>& others, int tolerance) {
     Guides out;
     for (const bool x : {true, false}) {
         const Span w = Along(moving, x);
         const Span a = Along(area, x);
         AddDistances(w, a, x, out);
-        AddAligns(w, a, others, x, tolerance, out);
+        AddAligns(w, a, others, x, tolerance, DraggedSide(start, moving, x), out);
     }
     return out;
 }
@@ -90,14 +123,12 @@ Guides ComputeGuides(const RECT& moving, const RECT& area, const std::vector<REC
 RECT ComputeSnap(const RECT& start, const RECT& now, const std::vector<AlignLine>& aligns) {
     if (::EqualRect(&start, &now)) return now;
 
-    const bool left = start.left != now.left;
-    const bool right = start.right != now.right;
-    const bool top = start.top != now.top;
-    const bool bottom = start.bottom != now.bottom;
-    const bool moved = (left && right) || (top && bottom);
-
     RECT snapped = now;
-    if (!moved) {
+    if (Resized(start, now)) {
+        const bool left = start.left != now.left;
+        const bool right = start.right != now.right;
+        const bool top = start.top != now.top;
+        const bool bottom = start.bottom != now.bottom;
         for (const AlignLine& a : aligns) {
             if (a.kind == AlignKind::LowEdge) {
                 if (a.vertical && left) snapped.left = a.at;
