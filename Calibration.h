@@ -15,7 +15,7 @@ namespace walign {
  * The primary monitor shows two reference lines and their middle. Every monitor beside it gets
  * three lines of its own (above or below it: vertical lines): the middle one moves all,
  * the outer ones spread around it. The user
- * drags with the mouse, or moves with the arrow keys, until they continue the
+ * drags them with the mouse, or moves them with the arrow keys, until they continue the
  * reference lines on the desk. From the two pairs follow scale and shift of
  * that monitor (\ref MonitorCalibration). Enter writes them to
  * \c edges.monitors, turns on \c edges.acrossMonitors and posts
