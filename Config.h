@@ -6,6 +6,7 @@
 #pragma once
 
 #include "Common.h"
+#include "MonitorMap.h"
 
 namespace walign {
 
@@ -61,6 +62,8 @@ struct Config {
     LabelLook labels;         ///< Value boxes on the crosshair, \c "labels".
     LineLook edges{RGB(28, 111, 232), RGB(28, 111, 232), 100, LineStyle::Auto};  ///< Look of the edges, \c "edges".
     int      toleranceDip = 8;///< An edge this close counts as aligned, and snaps (0 to 50).
+    bool acrossMonitors = false; ///< \c "edges.acrossMonitors": align with windows on all monitors.
+    std::vector<MonitorCalibration> monitors;  ///< \c "edges.monitors": written by the calibration.
     bool snap = true;         ///< Snap a window to a close edge when the movement ends.
     bool logToFile = false;   ///< Also write the debug log to \c %APPDATA%\\WinAlign\\WinAlign.exe-Debug.log.
     bool watchConfig = true;  ///< Reload automatically as soon as the file is saved.

@@ -13,6 +13,7 @@
 
 #include "DarkMode.h"
 #include "Log.h"
+#include "MonitorMap.h"
 
 namespace walign {
 namespace {
@@ -65,6 +66,24 @@ bool IsUserWindow(HWND window) {
     wchar_t name[32] = {};
     ::GetClassNameW(window, name, ARRAYSIZE(name));
     return ::lstrcmpW(name, L"Progman") != 0 && ::lstrcmpW(name, L"WorkerW") != 0;
+}
+
+/// \return The bounding box of all monitors, or \p fallback if there is only one.
+RECT AllMonitors(const RECT& fallback) {
+    struct Union {
+        RECT box{};
+        int  count = 0;
+    } u;
+    ::EnumDisplayMonitors(
+        nullptr, nullptr,
+        [](HMONITOR, HDC, LPRECT r, LPARAM param) -> BOOL {
+            auto& u = *reinterpret_cast<Union*>(param);
+            if (u.count++ == 0) u.box = *r;
+            else ::UnionRect(&u.box, &u.box, r);
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&u));
+    return u.count > 1 ? u.box : fallback;
 }
 
 /// Docked by Windows to a half or a quarter of the screen?
@@ -188,6 +207,8 @@ void GuideOverlay::End() {
     }
     ReleaseBuffer();  // a screen of pixels is not worth keeping until the next time
     others_.clear();
+    own_ = nullptr;
+    map_ = MonitorMap{};
 }
 
 void GuideOverlay::Update() {
@@ -239,6 +260,15 @@ bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
     info.cbSize = sizeof(info);
     if (!::GetMonitorInfoW(monitor, &info)) return false;
     area_ = info.rcWork;
+    // The windows to align with lie here, too. The edges buffer then holds a
+    // screen's worth of pixels per monitor, so only when it is asked for.
+    edgeArea_ = options_.acrossMonitors ? AllMonitors(area_) : area_;
+    map_ = MonitorMap{};
+    own_ = nullptr;
+    if (options_.acrossMonitors) {
+        map_ = MonitorMap::Current(options_.calibrations);
+        own_ = map_.Find(monitor);
+    }
     dpi_ = DpiForPoint(POINT{area_.left, area_.top});
     const int width = area_.right - area_.left;
     const int height = area_.bottom - area_.top;
@@ -255,7 +285,8 @@ bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
     // The crosshair buffer also measures the labels, so it is there whenever
     // anything is drawn; its window is shown only for the crosshair.
     if (!font_ || !CreateBuffer(crosshair_, width, height) ||
-        (options_.align && !CreateBuffer(edges_, width, height))) {
+        (options_.align && !CreateBuffer(edges_, edgeArea_.right - edgeArea_.left,
+                                         edgeArea_.bottom - edgeArea_.top))) {
         ReleaseBuffer();
         return false;
     }
@@ -263,17 +294,19 @@ bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
 
     // Directly behind the moving window; the crosshair goes in last, so it
     // ends up between the window and the edges.
-    for (Layer* layer : {&edges_, &crosshair_}) {
-        const bool shown = layer == &edges_ ? options_.align : options_.crosshair;
-        if (!shown) {
-            ::ShowWindow(layer->hwnd, SW_HIDE);
-            continue;
-        }
-        ::SetWindowPos(layer->hwnd, target_, area_.left, area_.top, width, height,
-                       SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
-        ::InvalidateRect(layer->hwnd, nullptr, FALSE);
-    }
+    ShowLayer(edges_, options_.align, edgeArea_);
+    ShowLayer(crosshair_, options_.crosshair, area_);
     return true;
+}
+
+void GuideOverlay::ShowLayer(Layer& layer, bool shown, const RECT& bounds) {
+    if (!shown) {
+        ::ShowWindow(layer.hwnd, SW_HIDE);
+        return;
+    }
+    ::SetWindowPos(layer.hwnd, target_, bounds.left, bounds.top, bounds.right - bounds.left,
+                   bounds.bottom - bounds.top, SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
+    ::InvalidateRect(layer.hwnd, nullptr, FALSE);
 }
 
 void GuideOverlay::CollectWindows() {
@@ -284,9 +317,10 @@ void GuideOverlay::CollectWindows() {
     // has been seen before it. A window nobody can see is no help to align to.
     struct Search {
         const GuideOverlay* self;
+        RECT area;
         std::vector<RECT> seen;
         std::vector<RECT> found;
-    } search{this, {}, {}};
+    } search{this, edgeArea_, {}, {}};
 
     ::EnumWindows(
         [](HWND window, LPARAM param) -> BOOL {
@@ -295,14 +329,19 @@ void GuideOverlay::CollectWindows() {
             RECT common{};
             if (window == s.self->target_ || !IsUserWindow(window) ||
                 !VisibleFrame(window, frame) ||
-                !::IntersectRect(&common, &frame, &s.self->area_)) {
+                !::IntersectRect(&common, &frame, &s.area)) {
                 return TRUE;
             }
             const bool hidden = std::any_of(s.seen.begin(), s.seen.end(),
                                             [&](const RECT& r) { return Covers(r, common); });
             s.seen.push_back(frame);
             // The edges of a maximized window are those of the work area.
-            if (!hidden && !::IsZoomed(window)) s.found.push_back(frame);
+            if (hidden || ::IsZoomed(window)) return TRUE;
+            // A window on another monitor, where it physically lies next to this one.
+            const MonitorMap::Monitor* own = s.self->own_;
+            const MonitorMap::Monitor* on = own ? s.self->map_.Find(frame) : nullptr;
+            if (on && on != own) frame = MonitorMap::Convert(*on, *own, frame);
+            s.found.push_back(frame);
             return TRUE;
         },
         reinterpret_cast<LPARAM>(&search));
@@ -409,17 +448,44 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
         Layer& layer = edges_;
         if (!layer.buffer) continue;
         const LineLook& look = options_.edgeLook;
-        const int origin = a.vertical ? area_.left : area_.top;
-        const int cross = a.vertical ? area_.top : area_.left;
-        int at = a.at - origin;
+        const int origin = a.vertical ? edgeArea_.left : edgeArea_.top;
+        const int cross = a.vertical ? edgeArea_.top : edgeArea_.left;
         // Just outside the edge, where the moving window does not hide it.
-        if (a.kind == AlignKind::LowEdge) at -= line;
-        // The edges of the work area themselves: just inside, or it is not seen.
-        const int size = a.vertical ? areaW : areaH;
-        at = std::clamp(at, 0, std::max(0, size - line));
+        int at = a.kind == AlignKind::LowEdge ? a.at - line : a.at;
+        // The edges of the work area themselves: just inside, or it is not seen
+        // (or lands on the neighbouring monitor).
+        const int lo = a.vertical ? area_.left : area_.top;
+        const int hi = a.vertical ? area_.right : area_.bottom;
+        if (a.at >= lo && a.at <= hi) at = std::clamp(at, lo, std::max(lo, hi - line));
         const LineStyle style = AlignStyle(look.style, a.offset == 0);
-        DrawLine(layer, !a.vertical, at, a.from - cross - Px(12), a.to - cross + Px(12),
-                 Visible(look.color(dark_)), style);
+        const COLORREF color = Visible(look.color(dark_));
+        const int from = a.from - Px(12);
+        const int to = a.to + Px(12);
+
+        if (!own_ || map_.monitors().size() < 2) {
+            const int size = a.vertical ? edgeArea_.right - edgeArea_.left : edgeArea_.bottom - edgeArea_.top;
+            DrawLine(layer, !a.vertical, std::clamp(at - origin, 0, std::max(0, size - line)),
+                     from - cross, to - cross, color, style);
+            continue;
+        }
+        // One piece per monitor, each where the line physically continues on
+        // it: the coordinates are those of the moving window's monitor.
+        for (const MonitorMap::Monitor& m : map_.monitors()) {
+            const RECT r = MonitorMap::Convert(m, *own_, m.rect);
+            const int mlo = a.vertical ? r.left : r.top;
+            const int mhi = a.vertical ? r.right : r.bottom;
+            const int clo = std::max(from, static_cast<int>(a.vertical ? r.top : r.left));
+            const int chi = std::min(to, static_cast<int>(a.vertical ? r.bottom : r.right));
+            if (at < mlo || at >= mhi || clo >= chi) continue;
+
+            const int lo2 = a.vertical ? m.rect.left : m.rect.top;
+            const int hi2 = a.vertical ? m.rect.right : m.rect.bottom;
+            const int atM = std::clamp(MonitorMap::Convert(*own_, m, a.vertical, at), lo2,
+                                       std::max(lo2, hi2 - line));
+            DrawLine(layer, !a.vertical, atM - origin,
+                     MonitorMap::Convert(*own_, m, !a.vertical, clo) - cross,
+                     MonitorMap::Convert(*own_, m, !a.vertical, chi) - cross, color, style);
+        }
     }
 
     for (const DistanceLine& d : guides.distances) {

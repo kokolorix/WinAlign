@@ -35,6 +35,20 @@ switched on and off independently of each other. The lines of an aligned centre
 are edges, but appear only when both are on: across the whole screen they look
 like a crosshair themselves.
 
+Normally only the windows on the same monitor count. With **Edges across all
+monitors** (tray menu or settings, `edges.acrossMonitors`) the windows on the
+other monitors do as well: the line then runs across the gap between the
+screens, and the window snaps to them, too. The crosshair stays on its monitor.
+
+Windows lines the monitors up in pixels. If they differ in pixel density, or
+one stands higher than the display settings say, such a line is broken on the
+desk. **Calibrate monitors...** (tray menu or settings) fixes that: on each
+other monitor, drag the orange middle line onto the blue middle line of the
+primary monitor (this moves all three), then the upper or lower orange line
+onto its blue one (the outer lines spread around the middle), and press OK. WinAlign stores scale and shift per monitor
+in `edges.monitors` and from then on draws each piece of a line, and snaps,
+where it physically continues.
+
 ## Snapping
 
 When the window is released at a dashed line, i.e. at most 8 pixels (set with
@@ -55,7 +69,7 @@ administrator, too. Otherwise Windows does not report the movements.
 ## Use
 
 - **Double click on the tray icon:** settings window.
-- **Right click:** menu with *Paused*, settings, configuration file, backup, log, About and Exit.
+- **Right click:** menu with *Paused*, *Edges across all monitors*, *Calibrate monitors*, settings, configuration file, backup, log, About and Exit.
 - **Paused** (top of the tray menu, as in MinFlyout): no guides and no snapping until it
   is clicked again; window movements are not watched meanwhile. The tooltip of the tray
   icon says *Paused*. Every start begins unpaused.
@@ -86,6 +100,8 @@ the file by hand applies the changes right away.
 | `edges.opacity` | `100` | Opacity of the edges in percent (10-100) |
 | `edges.style` | `"auto"` | `auto` (dashed when close, solid when exact), `solid`, `dashed`, `dotted` |
 | `edges.tolerance` | `8` | How close an edge counts as aligned and snaps (pixels at 100 %, 0-50) |
+| `edges.acrossMonitors` | `false` | Also align with windows on the other monitors (also in the tray menu) |
+| `edges.monitors` | – | Scale and shift per monitor, written by *Calibrate monitors...* |
 | `snap` | `true` | Snap to close edges when the window is released |
 | `logToFile`   | `false` | Also write the log to a file next to the configuration   |
 | `watchConfig` | `true`  | Reload the configuration as soon as the file is saved    |

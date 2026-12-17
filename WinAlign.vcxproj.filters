@@ -48,6 +48,12 @@
     <ClInclude Include="GuideOverlay.h">
       <Filter>Guides</Filter>
     </ClInclude>
+    <ClInclude Include="MonitorMap.h">
+      <Filter>Guides</Filter>
+    </ClInclude>
+    <ClInclude Include="Calibration.h">
+      <Filter>Guides</Filter>
+    </ClInclude>
     <ClInclude Include="MoveWatcher.h">
       <Filter>Guides</Filter>
     </ClInclude>
@@ -108,6 +114,12 @@
       <Filter>Guides</Filter>
     </ClCompile>
     <ClCompile Include="GuideOverlay.cpp">
+      <Filter>Guides</Filter>
+    </ClCompile>
+    <ClCompile Include="MonitorMap.cpp">
+      <Filter>Guides</Filter>
+    </ClCompile>
+    <ClCompile Include="Calibration.cpp">
       <Filter>Guides</Filter>
     </ClCompile>
     <ClCompile Include="MoveWatcher.cpp">

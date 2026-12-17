@@ -75,6 +75,9 @@ public:
     /// \return The elements of an array (empty if not an array).
     const std::vector<Value>& elements() const { return array_; }
 
+    /// \return The members of an object in file order (empty if not an object).
+    const std::vector<std::pair<std::wstring, Value>>& members() const { return object_; }
+
     /**
      * \brief Looks up a key in an object.
      * \param key Key to look for.

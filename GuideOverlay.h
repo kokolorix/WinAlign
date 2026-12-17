@@ -8,6 +8,7 @@
 #include "Common.h"
 #include "Config.h"
 #include "GuideGeometry.h"
+#include "MonitorMap.h"
 
 namespace walign {
 
@@ -21,6 +22,8 @@ struct GuideOptions {
     LabelLook labels;       ///< Colours of the value boxes.
     bool percent = false;   ///< Distances, position and size in percent of the work area.
     int  toleranceDip = 8;  ///< An edge this close counts as aligned, and snaps.
+    bool acrossMonitors = false;  ///< Also align with windows on the other monitors, lines across them.
+    std::vector<MonitorCalibration> calibrations;  ///< How the monitors physically lie, for \ref acrossMonitors.
 
     /// \return \c true if anything is drawn at all.
     bool draws() const { return crosshair || align; }
@@ -39,6 +42,14 @@ struct GuideOptions {
  *
  * Painting goes through a buffer, and only what was or is now drawn is
  * refreshed - a few lines instead of a whole screen.
+ *
+ * With \ref GuideOptions::acrossMonitors the windows on all monitors count,
+ * and the edges overlay spans all of them, so that a line runs from the
+ * moving window across the gap to one on the next monitor. The crosshair stays
+ * on the monitor of the moving window; its distances are to that work area.
+ * Where the monitors are calibrated (\ref MonitorCalibration), the other
+ * windows are taken where they physically lie next to the moving one, and each
+ * monitor gets its own piece of a line, at the height where it continues there.
  */
 class GuideOverlay {
 public:
@@ -94,7 +105,7 @@ private:
     /// One see-through window and what is drawn on it.
     struct Layer {
         HWND    hwnd = nullptr;        ///< The overlay.
-        HDC     buffer = nullptr;      ///< Memory DC, size of \ref area_.
+        HDC     buffer = nullptr;      ///< Memory DC, size of the area the overlay covers.
         HBITMAP bitmap = nullptr;      ///< Its bitmap.
         HGDIOBJ oldBitmap = nullptr;   ///< Bitmap to put back.
         HGDIOBJ oldFont = nullptr;     ///< Font to put back.
@@ -102,6 +113,7 @@ private:
     };
 
     bool MoveToMonitor(HMONITOR monitor);
+    void ShowLayer(Layer& layer, bool shown, const RECT& bounds);
     bool CreateBuffer(Layer& layer, int width, int height);
     void CollectWindows();
     void Draw(const Guides& guides, const RECT& frame);
@@ -122,11 +134,14 @@ private:
     HWND     target_ = nullptr;     ///< The moving window.
     GuideOptions options_;          ///< What to do for this movement.
     HMONITOR monitor_ = nullptr;    ///< Monitor the overlay covers.
-    RECT     area_{};               ///< Its work area, which the overlay fills.
+    RECT     area_{};               ///< Its work area, which the crosshair overlay fills.
+    RECT     edgeArea_{};           ///< What the edges overlay fills: \ref area_, or all monitors.
     UINT     dpi_ = 96;             ///< Its DPI.
     RECT     start_{};              ///< Frame when the movement began.
     RECT     frame_{};              ///< Frame of the last drawing.
-    std::vector<RECT> others_;      ///< Frames of the windows to align with.
+    std::vector<RECT> others_;      ///< Frames of the windows to align with, in the pixels of \ref monitor_.
+    MonitorMap map_;                ///< All monitors, with \ref GuideOptions::acrossMonitors only.
+    const MonitorMap::Monitor* own_ = nullptr;  ///< \ref monitor_ in \ref map_, or \c nullptr.
 
     HFONT    font_ = nullptr;       ///< Label font for \ref dpi_, in both buffers.
     bool     dark_ = false;         ///< The dark theme is in effect for this movement.

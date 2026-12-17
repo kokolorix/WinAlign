@@ -69,12 +69,17 @@ constexpr const char* kTemplate =
     "  // Look of the edges, as above; style \"auto\" is dashed while an edge is\n"
     "  // close and solid when it fits exactly. tolerance: how close an edge has to\n"
     "  // be to count as aligned and to snap, in pixels at 100 % scaling (0 to 50).\n"
+    "  // acrossMonitors: also align with the windows on the other monitors, with\n"
+    "  // lines across the gap between them; also in the tray menu. Where the\n"
+    "  // monitors differ in pixel density or stand higher or lower, \"Calibrate\n"
+    "  // monitors\" in the tray menu writes \"monitors\" here.\n"
     "  \"edges\": {\n"
     "    \"colorLight\": \"#1C6FE8\",\n"
     "    \"colorDark\": \"#1C6FE8\",\n"
     "    \"opacity\": 100,\n"
     "    \"style\": \"auto\",\n"
     "    \"tolerance\": 8,\n"
+    "    \"acrossMonitors\": false,\n"
     "  },\n"
     "\n"
     "  // When the window is released close to such a line, put it exactly there.\n"
@@ -329,6 +334,19 @@ bool ConfigStore::ParseInto(const std::wstring& text, Config& out) {
     out.edges = ReadLook(*edges, Config{}.edges, true);
     out.toleranceDip = std::clamp(
         static_cast<int>(std::lround(edges->number(L"tolerance", Config{}.toleranceDip))), 0, 50);
+    out.acrossMonitors = edges->boolean(L"acrossMonitors", false);
+    out.monitors.clear();
+    if (const json::Value* monitors = edges->find(L"monitors")) {
+        for (const auto& [id, m] : monitors->members()) {
+            if (!m.is(json::Value::Type::Object)) continue;
+            MonitorCalibration c;
+            c.id = id;
+            c.scale = std::clamp(m.number(L"scale", 1.0), 0.25, 4.0);
+            c.shiftX = m.number(L"shiftX", 0.0);
+            c.shiftY = m.number(L"shiftY", 0.0);
+            out.monitors.push_back(std::move(c));
+        }
+    }
     out.snap = root.boolean(L"snap", true);
     out.logToFile = root.boolean(L"logToFile", false);
     out.watchConfig = root.boolean(L"watchConfig", true);

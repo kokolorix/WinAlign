@@ -84,6 +84,9 @@ private:
      */
     void SetPaused(bool paused);
 
+    /// Switches \c edges.acrossMonitors in the file, as the tray menu entry does.
+    void ToggleAcrossMonitors();
+
     void BeginMove(HWND window);
     void EndMove(bool snap);
 

@@ -10,6 +10,7 @@
 #include <shellapi.h>
 
 #include "AboutDialog.h"
+#include "Calibration.h"
 #include "Config.h"
 #include "DarkMode.h"
 #include "Log.h"
@@ -214,6 +215,21 @@ void AppController::SetPaused(bool paused) {
     WRITE_INFO_LOG(paused_ ? L"Paused" : L"Resumed");
 }
 
+void AppController::ToggleAcrossMonitors() {
+    const bool on = !ConfigStore::Instance().current().acrossMonitors;
+    std::wstring error;
+    if (!ConfigStore::Instance().Write({{{L"edges", L"acrossMonitors"}, on ? L"true" : L"false"}},
+                                       &error)) {
+        ShowTrayBalloon(L"Setting not saved", error, true);
+        WRITE_WARNING_LOG(L"Edges across all monitors could not be saved", error);
+        return;
+    }
+    // As after a change from the settings window: reload now, the echo stays quiet.
+    quietReloadUntil_ = ::GetTickCount64() + kQuietReloadMs;
+    ReloadConfig(/*quiet=*/true);
+    WRITE_INFO_LOG(on ? L"Edges across all monitors on" : L"Edges across all monitors off");
+}
+
 // --- Guides ----------------------------------------------------------------
 
 void AppController::BeginMove(HWND window) {
@@ -228,6 +244,8 @@ void AppController::BeginMove(HWND window) {
     options.labels = config.labels;
     options.percent = config.percent;
     options.toleranceDip = config.toleranceDip;
+    options.acrossMonitors = config.acrossMonitors;
+    options.calibrations = config.monitors;
     guides_.Begin(window, options);
     ::SetTimer(hwnd_, kTimerMoveAlive, 250, nullptr);
 }
@@ -289,6 +307,12 @@ void AppController::ShowTrayMenu() {
     if (!menu) return;
 
     ::AppendMenuW(menu, MF_STRING | (paused_ ? MF_CHECKED : 0), kCmdPause, L"Paused");
+    const Config& config = ConfigStore::Instance().current();
+    ::AppendMenuW(menu, MF_STRING | (config.acrossMonitors ? MF_CHECKED : 0) |
+                            (config.showAlignment || config.snap ? 0 : MF_GRAYED),
+                  kCmdAcrossMonitors, L"Edges across all monitors");
+    ::AppendMenuW(menu, MF_STRING | (::GetSystemMetrics(SM_CMONITORS) > 1 ? 0 : MF_GRAYED),
+                  kCmdCalibrate, L"Calibrate monitors...");
     ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     ::AppendMenuW(menu, MF_STRING, kCmdSettings, L"Settings...");
     ::AppendMenuW(menu, MF_STRING, kCmdOpenConfig, L"Open configuration");
@@ -383,6 +407,12 @@ void AppController::ShowAbout() {
 bool AppController::HandleCommand(UINT command) {
     switch (command) {
     case kCmdPause:        SetPaused(!paused_); return true;
+    case kCmdAcrossMonitors: ToggleAcrossMonitors(); return true;
+    case kCmdCalibrate:
+        if (!ShowCalibration(instance_, hwnd_)) {
+            ShowTrayBalloon(L"WinAlign", L"There is no monitor beside the primary one to calibrate.", false);
+        }
+        return true;
     case kCmdSettings:     ShowSettingsWindow(instance_, hwnd_); return true;
     case kCmdOpenConfig:   ConfigStore::Instance().OpenInEditor(); return true;
     case kCmdReloadConfig: ReloadConfig(/*quiet=*/false); return true;
