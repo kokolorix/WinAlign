@@ -347,10 +347,20 @@ bool ShowCalibration(HINSTANCE instance, HWND controller) {
     state->primary = *primary;
 
     const RECT& p = primary->rect;
+    // Far apart, so that the scale comes out precisely: near both ends of
+    // what the primary monitor shares with the monitors beside it.
     for (const bool x : {false, true}) {
-        const auto [lo, hi] = Range(p, x);
-        state->reference[x][0] = lo + (hi - lo) / 3;
-        state->reference[x][1] = lo + 2 * (hi - lo) / 3;
+        auto [lo, hi] = Range(p, x);
+        for (const MonitorMap::Monitor& m : map.monitors()) {
+            if (m.primary || !Overlap(m.rect, p, x) || Overlap(m.rect, p, !x)) continue;
+            const auto [mlo, mhi] = Range(m.rect, x);
+            if (std::max(lo, mlo) < std::min(hi, mhi)) {
+                lo = std::max(lo, mlo);
+                hi = std::min(hi, mhi);
+            }
+        }
+        state->reference[x][0] = lo + (hi - lo) / 8;
+        state->reference[x][1] = hi - (hi - lo) / 8;
     }
     state->bounds = p;
     for (const MonitorMap::Monitor& m : map.monitors()) {
