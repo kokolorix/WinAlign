@@ -56,7 +56,10 @@ nicht.
 ## Bedienung
 
 - **Doppelklick auf das Tray-Icon:** Einstellungsfenster.
-- **Rechtsklick:** Menü mit Einstellungen, Konfigurationsdatei, Backup, Log, About und Exit.
+- **Rechtsklick:** Menü mit *Paused*, Einstellungen, Konfigurationsdatei, Backup, Log, About und Exit.
+- **Paused** (oben im Tray-Menü, wie bei MinFlyout): keine Hilfslinien und kein Einrasten,
+  bis der Eintrag nochmals angeklickt wird; Fensterbewegungen werden solange nicht
+  beobachtet. Der Tooltip des Tray-Icons zeigt *Paused*. Jeder Start beginnt unpausiert.
 - **`WinAlign.exe /settings`** (auch `-settings` oder `--settings`): öffnet das
   Einstellungsfenster. Läuft WinAlign schon, öffnet es die laufende Instanz.
 - **Exit** gibt es auch unten links im Einstellungsfenster, unter den Seiten.
