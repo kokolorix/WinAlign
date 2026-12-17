@@ -45,8 +45,10 @@ seinem Monitor.
 Windows reiht die Monitore in Pixeln aneinander. Haben sie eine andere
 Pixeldichte oder steht einer höher, als die Anzeigeeinstellungen meinen, ist so
 eine Linie auf dem Tisch geknickt. **Calibrate monitors...** (Tray-Menü oder
-Einstellungen) gleicht das aus: die zwei orangen Linien auf jedem anderen
-Monitor so ziehen, dass sie die blauen des Hauptmonitors fortsetzen, dann Enter.
+Einstellungen) gleicht das aus: auf jedem anderen Monitor zuerst die orange
+Mittellinie auf die blaue Mittellinie des Hauptmonitors ziehen (das verschiebt
+alle drei), dann die obere oder untere orange Linie auf ihre blaue (die
+äusseren spreizen sich um die Mitte), dann Enter.
 WinAlign speichert Massstab und Versatz pro Monitor in `edges.monitors` und
 zeichnet jedes Stück einer Linie, und rastet ein, wo sie physisch weiterläuft.
 

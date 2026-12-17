@@ -33,7 +33,7 @@ constexpr COLORREF kText = RGB(235, 235, 235);
 struct Target {
     MonitorMap::Monitor monitor;
     bool   x = false;   ///< Calibrated horizontally: it lies above or below the primary monitor.
-    int    lines[2]{};  ///< Where its two lines are, in its pixels on the axis.
+    int    lines[2]{};  ///< Where its two outer lines are, in its pixels on the axis.
 };
 
 /// The state of the open calibration.
@@ -44,7 +44,7 @@ struct State {
     MonitorMap::Monitor primary;
     std::vector<Target> targets;
     int  reference[2][2]{};         ///< [axis x?][line]: the lines on the primary monitor.
-    int  selected = 0;              ///< Line in the selection order: target * 2 + line.
+    int  selected = 0;              ///< Handle in the selection order: target * 3 + handle, see \ref Handle.
     bool dragging = false;
     UINT dpi = 96;
     HFONT font = nullptr;
@@ -69,6 +69,37 @@ bool Overlap(const RECT& a, const RECT& b, bool x) {
 int ClampTo(const Target& t, int v) {
     const auto [lo, hi] = Range(t.monitor.rect, t.x);
     return std::clamp(v, lo, std::max(lo, hi - 1));
+}
+
+/// Handles of a target: 0 the middle line, 1 and 2 the outer ones.
+constexpr int kHandles = 3;
+
+/// \return Where handle \p k of \p t is.
+int Handle(const Target& t, int k) {
+    return k == 0 ? (t.lines[0] + t.lines[1]) / 2 : t.lines[k - 1];
+}
+
+/**
+ * Moves handle \p k of \p t to \p v. The middle line takes both outer ones
+ * along (the shift); an outer line moves the other one the opposite way, so
+ * the middle stays where it is (the scale).
+ */
+void MoveHandle(Target& t, int k, int v) {
+    const auto [lo, hi] = Range(t.monitor.rect, t.x);
+    if (k == 0) {
+        const int a = std::min(t.lines[0], t.lines[1]);
+        const int b = std::max(t.lines[0], t.lines[1]);
+        const int delta = std::clamp(v - Handle(t, 0), lo - a, std::max(lo - a, hi - 1 - b));
+        t.lines[0] += delta;
+        t.lines[1] += delta;
+        return;
+    }
+    const int sum = t.lines[0] + t.lines[1];
+    const int other = 2 - k;  // index into lines of the other outer line
+    // Both have to stay on the monitor.
+    v = std::clamp(v, std::max(lo, sum - (hi - 1)), std::max(std::max(lo, sum - (hi - 1)), std::min(hi - 1, sum - lo)));
+    t.lines[k - 1] = v;
+    t.lines[other] = sum - v;
 }
 
 void Fill(HDC dc, const RECT& r, COLORREF color) {
@@ -108,23 +139,27 @@ void Paint(const State& s, HDC dc) {
     for (const bool x : {false, true}) {
         if (!(x ? refX : refY)) continue;
         for (const int at : s.reference[x]) Line(s, dc, s.primary.rect, x, at, kReference, thick);
+        Line(s, dc, s.primary.rect, x, (s.reference[x][0] + s.reference[x][1]) / 2, kReference, thin * 2);
     }
     Text(s, dc, s.primary.rect,
          L"Calibrate monitors\n\n"
-         L"Move the orange lines on the other monitors until they continue the blue lines here, "
-         L"as you see them on the desk.\n"
-         L"Drag them with the mouse, or: Tab selects a line, the arrow keys move it "
-         L"(with Shift by 10), Backspace resets the monitor.\n"
+         L"On every other monitor, first drag the orange middle line onto the blue middle line here: "
+         L"that moves all three. Then drag the upper or the lower orange line onto its blue one: "
+         L"the outer lines spread or close around the middle.\n"
+         L"Keyboard: Tab selects a line, the arrow keys move it (with Shift by 10), "
+         L"Backspace resets the monitor.\n"
          L"Enter saves, Esc cancels.");
 
     for (size_t i = 0; i < s.targets.size(); ++i) {
         const Target& t = s.targets[i];
-        for (int k = 0; k < 2; ++k) {
-            const bool selected = s.selected == static_cast<int>(i * 2 + k);
-            Line(s, dc, t.monitor.rect, t.x, t.lines[k], kHandle, selected ? thick : thin * 2);
-            if (selected) Line(s, dc, t.monitor.rect, t.x, t.lines[k], kText, thin);
+        for (int k = 0; k < kHandles; ++k) {
+            const bool selected = s.selected == static_cast<int>(i * kHandles + k);
+            const int width = k == 0 ? thin * 2 : thick;
+            Line(s, dc, t.monitor.rect, t.x, Handle(t, k), kHandle, selected ? width + thick : width);
+            if (selected) Line(s, dc, t.monitor.rect, t.x, Handle(t, k), kText, thin);
         }
-        Text(s, dc, t.monitor.rect, L"Move the orange lines onto the blue ones of the primary monitor");
+        Text(s, dc, t.monitor.rect,
+             L"First the middle line onto the blue middle, then the outer lines onto theirs");
     }
     ::SelectObject(dc, oldFont);
 }
@@ -178,12 +213,16 @@ void Save(State& s) {
     ::PostMessageW(s.controller, WM_WALIGN_SETTINGS, 0, 0);
 }
 
-int LineCount(const State& s) {
-    return static_cast<int>(s.targets.size()) * 2;
+int HandleCount(const State& s) {
+    return static_cast<int>(s.targets.size()) * kHandles;
 }
 
-int& SelectedLine(State& s) {
-    return s.targets[s.selected / 2].lines[s.selected % 2];
+Target& SelectedTarget(State& s) {
+    return s.targets[s.selected / kHandles];
+}
+
+int SelectedHandle(const State& s) {
+    return s.selected % kHandles;
 }
 
 /// Selects the target line nearest to \p pt, if one is close enough.
@@ -193,11 +232,11 @@ bool Pick(State& s, POINT pt) {
     for (size_t i = 0; i < s.targets.size(); ++i) {
         const Target& t = s.targets[i];
         if (!::PtInRect(&t.monitor.rect, pt)) continue;
-        for (int k = 0; k < 2; ++k) {
-            const int d = std::abs((t.x ? pt.x : pt.y) - t.lines[k]);
-            if (d <= bestDistance) {
+        for (int k = 0; k < kHandles; ++k) {
+            const int d = std::abs((t.x ? pt.x : pt.y) - Handle(t, k));
+            if (d < bestDistance || (d == bestDistance && best < 0)) {
                 bestDistance = d;
-                best = static_cast<int>(i * 2 + k);
+                best = static_cast<int>(i * kHandles + k);
             }
         }
     }
@@ -252,8 +291,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     case WM_MOUSEMOVE: {
         const POINT pt = ScreenPoint(*s, lParam);
         if (s->dragging) {
-            const Target& t = s->targets[s->selected / 2];
-            SelectedLine(*s) = ClampTo(t, t.x ? pt.x : pt.y);
+            Target& t = SelectedTarget(*s);
+            MoveHandle(t, SelectedHandle(*s), t.x ? pt.x : pt.y);
             ::InvalidateRect(hwnd, nullptr, FALSE);
         }
         return 0;
@@ -270,8 +309,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         ::GetCursorPos(&pt);
         for (const Target& t : s->targets) {
             if (!::PtInRect(&t.monitor.rect, pt)) continue;
-            for (const int at : t.lines) {
-                if (std::abs((t.x ? pt.x : pt.y) - at) <= s->Px(12)) {
+            for (int k = 0; k < kHandles; ++k) {
+                if (std::abs((t.x ? pt.x : pt.y) - Handle(t, k)) <= s->Px(12)) {
                     ::SetCursor(::LoadCursorW(nullptr, t.x ? IDC_SIZEWE : IDC_SIZENS));
                     return TRUE;
                 }
@@ -284,7 +323,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     case WM_KEYDOWN: {
         const bool shift = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
         const int step = shift ? 10 : 1;
-        Target& t = s->targets[s->selected / 2];
+        Target& t = SelectedTarget(*s);
+        const int k = SelectedHandle(*s);
         switch (wParam) {
         case VK_ESCAPE:
             Close(*s);
@@ -294,15 +334,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             Close(*s);
             return 0;
         case VK_TAB:
-            s->selected = (s->selected + (shift ? LineCount(*s) - 1 : 1)) % LineCount(*s);
+            s->selected = (s->selected + (shift ? HandleCount(*s) - 1 : 1)) % HandleCount(*s);
             break;
         case VK_UP:
         case VK_LEFT:
-            SelectedLine(*s) = ClampTo(t, SelectedLine(*s) - step);
+            MoveHandle(t, k, Handle(t, k) - step);
             break;
         case VK_DOWN:
         case VK_RIGHT:
-            SelectedLine(*s) = ClampTo(t, SelectedLine(*s) + step);
+            MoveHandle(t, k, Handle(t, k) + step);
             break;
         case VK_BACK:
             for (int k = 0; k < 2; ++k) t.lines[k] = ClampTo(t, s->reference[t.x][k]);

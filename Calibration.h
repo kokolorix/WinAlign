@@ -12,8 +12,9 @@ namespace walign {
 /**
  * \brief Shows the calibration over all monitors, or brings it to the front.
  *
- * The primary monitor shows two reference lines. Every monitor beside it gets
- * two lines of its own (above or below it: vertical lines), which the user
+ * The primary monitor shows two reference lines and their middle. Every monitor beside it gets
+ * three lines of its own (above or below it: vertical lines): the middle one moves all,
+ * the outer ones spread around it. The user
  * drags with the mouse, or moves with the arrow keys, until they continue the
  * reference lines on the desk. From the two pairs follow scale and shift of
  * that monitor (\ref MonitorCalibration). Enter writes them to
