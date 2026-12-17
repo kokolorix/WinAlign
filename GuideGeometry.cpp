@@ -44,8 +44,9 @@ enum class Dragged { None, Low, High };
 
 /**
  * Adds the alignments of one axis: edges first, the centre only if no edge
- * matches. Resizing, only the dragged edge counts: the centre moves with it,
- * at half the speed, so it can be aligned even when the fixed edge already is.
+ * matches. The edge a resize drags also aligns with the centres of the other
+ * windows and the work area, so a window can be made half as large as one
+ * below it; at the same offset an edge wins.
  */
 void AddAligns(const Span& w, const Span& area, const std::vector<RECT>& others, bool x,
                int tolerance, Dragged dragged, Guides& out) {
@@ -70,17 +71,22 @@ void AddAligns(const Span& w, const Span& area, const std::vector<RECT>& others,
                 consider(o.hi, o);
             }
         }
-        if (kind == AlignKind::Centre) consider(area.centre(), area);
+        const bool dragging = (kind == AlignKind::LowEdge && dragged == Dragged::Low) ||
+                              (kind == AlignKind::HighEdge && dragged == Dragged::High);
+        if (dragging) {
+            for (const RECT& r : others) {
+                const Span o = Along(r, x);
+                consider(o.centre(), o);
+            }
+        }
+        if (kind == AlignKind::Centre || dragging) consider(area.centre(), area);
         if (found) out.aligns.push_back(best);
         return found;
     };
 
     const bool low = closest(w.lo, AlignKind::LowEdge);
     const bool high = closest(w.hi, AlignKind::HighEdge);
-    const bool edge = dragged == Dragged::Low    ? low
-                      : dragged == Dragged::High ? high
-                                                 : low || high;
-    if (!edge) closest(w.centre(), AlignKind::Centre);
+    if (!low && !high) closest(w.centre(), AlignKind::Centre);
 }
 
 /// Whether \p now is \p start resized; moving changes both sides of an axis.
@@ -130,13 +136,6 @@ RECT ComputeSnap(const RECT& start, const RECT& now, const std::vector<AlignLine
             } else if (a.kind == AlignKind::HighEdge) {
                 if (a.vertical && right) snapped.right = a.at;
                 if (!a.vertical && bottom) snapped.bottom = a.at;
-            } else if (a.vertical) {
-                // Only the dragged side moves, so it goes twice as far as the centre.
-                if (left) snapped.left = 2 * a.at - now.right;
-                if (right) snapped.right = 2 * a.at - now.left;
-            } else {
-                if (top) snapped.top = 2 * a.at - now.bottom;
-                if (bottom) snapped.bottom = 2 * a.at - now.top;
             }
         }
         return snapped;

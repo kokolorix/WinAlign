@@ -42,8 +42,8 @@ struct Guides {
  * \brief Computes the guides for one position. All values are screen pixels.
  *
  * Per axis the centre is aligned only if no edge is. While a window is
- * resized only its dragged edge counts, so its centre can still be aligned
- * when the fixed edge already is.
+ * resized, its dragged edges also align with the centres of the other windows
+ * and of the work area.
  *
  * \param start     Visible frame when the movement began; tells moving from resizing.
  * \param moving    Visible frame of the moving window.
@@ -58,8 +58,8 @@ Guides ComputeGuides(const RECT& start, const RECT& moving, const RECT& area,
  * \brief Computes where a window snaps to when the movement ends.
  *
  * A moved window keeps its size and takes the closest alignment of each axis.
- * Of a resized window only the sides that were dragged go to their alignment;
- * to align its centre, the dragged side goes twice as far as the centre.
+ * Of a resized window only the sides that were dragged go to their alignment,
+ * which may be the centre of another window.
  * The two are told apart by the frames: resizing never changes both the left
  * and the right, or both the top and the bottom side.
  *
