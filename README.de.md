@@ -42,6 +42,14 @@ auf den anderen Monitoren: die Linie läuft dann über die Lücke zwischen den
 Bildschirmen, und das Fenster rastet auch dort ein. Das Fadenkreuz bleibt auf
 seinem Monitor.
 
+Windows reiht die Monitore in Pixeln aneinander. Haben sie eine andere
+Pixeldichte oder steht einer höher, als die Anzeigeeinstellungen meinen, ist so
+eine Linie auf dem Tisch geknickt. **Calibrate monitors...** (Tray-Menü oder
+Einstellungen) gleicht das aus: die zwei orangen Linien auf jedem anderen
+Monitor so ziehen, dass sie die blauen des Hauptmonitors fortsetzen, dann Enter.
+WinAlign speichert Massstab und Versatz pro Monitor in `edges.monitors` und
+zeichnet jedes Stück einer Linie, und rastet ein, wo sie physisch weiterläuft.
+
 ## Einrasten
 
 Wird das Fenster an einer gestrichelten Linie losgelassen, also höchstens
@@ -64,7 +72,7 @@ nicht.
 ## Bedienung
 
 - **Doppelklick auf das Tray-Icon:** Einstellungsfenster.
-- **Rechtsklick:** Menü mit *Paused*, *Edges across all monitors*, Einstellungen, Konfigurationsdatei, Backup, Log, About und Exit.
+- **Rechtsklick:** Menü mit *Paused*, *Edges across all monitors*, *Calibrate monitors*, Einstellungen, Konfigurationsdatei, Backup, Log, About und Exit.
 - **Paused** (oben im Tray-Menü, wie bei MinFlyout): keine Hilfslinien und kein Einrasten,
   bis der Eintrag nochmals angeklickt wird; Fensterbewegungen werden solange nicht
   beobachtet. Der Tooltip des Tray-Icons zeigt *Paused*. Jeder Start beginnt unpausiert.
@@ -96,6 +104,7 @@ stehen; von Hand gespeicherte Änderungen wirken sofort.
 | `edges.style` | `"auto"` | `auto` (nah gestrichelt, genau durchgezogen), `solid`, `dashed`, `dotted` |
 | `edges.tolerance` | `8`  | Ab diesem Abstand gilt eine Kante als ausgerichtet und rastet ein (Pixel bei 100 %, 0–50) |
 | `edges.acrossMonitors` | `false` | Auch an Fenstern auf den anderen Monitoren ausrichten (auch im Tray-Menü) |
+| `edges.monitors` | – | Massstab und Versatz pro Monitor, geschrieben von *Calibrate monitors...* |
 | `snap`        | `true`   | Beim Loslassen an nahen Kanten einrasten                    |
 | `logToFile`   | `false`  | Log zusätzlich in eine Datei neben der Konfiguration        |
 | `watchConfig` | `true`   | Konfiguration neu laden, sobald die Datei gespeichert wird  |

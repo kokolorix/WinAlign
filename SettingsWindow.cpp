@@ -334,7 +334,7 @@ struct Option {
 };
 
 /// Actions of \ref Kind::Action cards.
-enum class ActionId { None, OpenFile, OpenLog, OpenLogFolder, About, Backup, Compare };
+enum class ActionId { None, OpenFile, OpenLog, OpenLogFolder, About, Backup, Compare, Calibrate };
 
 /// One card (or heading) of a page.
 struct Item {
@@ -537,6 +537,9 @@ std::vector<Page> BuildPages() {
         p.items.push_back(Toggle(L"Edges across all monitors",
                                  L"Also align with windows on the other monitors; also in the tray menu",
                                  {L"edges", L"acrossMonitors"}));
+        p.items.push_back(Action(L"Calibrate monitors",
+                                 L"For monitors with different pixel density, or that stand higher or lower",
+                                 ActionId::Calibrate, L"Calibrate"));
         p.items.push_back(Header(L"When it is released"));
         p.items.push_back(Toggle(L"Snap to close edges",
                                  L"Edges of the screen and of other windows; hold Ctrl to skip",
@@ -1184,6 +1187,9 @@ void SettingsWindow::RunAction(ActionId action) {
         break;
     case ActionId::Compare:
         ::PostMessageW(controller_, WM_COMMAND, kCmdCompareConfig, 0);
+        break;
+    case ActionId::Calibrate:
+        ::PostMessageW(controller_, WM_COMMAND, kCmdCalibrate, 0);
         break;
     default:
         break;

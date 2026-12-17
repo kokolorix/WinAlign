@@ -13,6 +13,7 @@
 
 #include "DarkMode.h"
 #include "Log.h"
+#include "MonitorMap.h"
 
 namespace walign {
 namespace {
@@ -206,6 +207,8 @@ void GuideOverlay::End() {
     }
     ReleaseBuffer();  // a screen of pixels is not worth keeping until the next time
     others_.clear();
+    own_ = nullptr;
+    map_ = MonitorMap{};
 }
 
 void GuideOverlay::Update() {
@@ -260,6 +263,12 @@ bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
     // The windows to align with lie here, too. The edges buffer then holds a
     // screen's worth of pixels per monitor, so only when it is asked for.
     edgeArea_ = options_.acrossMonitors ? AllMonitors(area_) : area_;
+    map_ = MonitorMap{};
+    own_ = nullptr;
+    if (options_.acrossMonitors) {
+        map_ = MonitorMap::Current(options_.calibrations);
+        own_ = map_.Find(monitor);
+    }
     dpi_ = DpiForPoint(POINT{area_.left, area_.top});
     const int width = area_.right - area_.left;
     const int height = area_.bottom - area_.top;
@@ -327,7 +336,12 @@ void GuideOverlay::CollectWindows() {
                                             [&](const RECT& r) { return Covers(r, common); });
             s.seen.push_back(frame);
             // The edges of a maximized window are those of the work area.
-            if (!hidden && !::IsZoomed(window)) s.found.push_back(frame);
+            if (hidden || ::IsZoomed(window)) return TRUE;
+            // A window on another monitor, where it physically lies next to this one.
+            const MonitorMap::Monitor* own = s.self->own_;
+            const MonitorMap::Monitor* on = own ? s.self->map_.Find(frame) : nullptr;
+            if (on && on != own) frame = MonitorMap::Convert(*on, *own, frame);
+            s.found.push_back(frame);
             return TRUE;
         },
         reinterpret_cast<LPARAM>(&search));
@@ -443,12 +457,35 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
         const int lo = a.vertical ? area_.left : area_.top;
         const int hi = a.vertical ? area_.right : area_.bottom;
         if (a.at >= lo && a.at <= hi) at = std::clamp(at, lo, std::max(lo, hi - line));
-        at -= origin;
-        const int size = a.vertical ? edgeArea_.right - edgeArea_.left : edgeArea_.bottom - edgeArea_.top;
-        at = std::clamp(at, 0, std::max(0, size - line));
         const LineStyle style = AlignStyle(look.style, a.offset == 0);
-        DrawLine(layer, !a.vertical, at, a.from - cross - Px(12), a.to - cross + Px(12),
-                 Visible(look.color(dark_)), style);
+        const COLORREF color = Visible(look.color(dark_));
+        const int from = a.from - Px(12);
+        const int to = a.to + Px(12);
+
+        if (!own_ || map_.monitors().size() < 2) {
+            const int size = a.vertical ? edgeArea_.right - edgeArea_.left : edgeArea_.bottom - edgeArea_.top;
+            DrawLine(layer, !a.vertical, std::clamp(at - origin, 0, std::max(0, size - line)),
+                     from - cross, to - cross, color, style);
+            continue;
+        }
+        // One piece per monitor, each where the line physically continues on
+        // it: the coordinates are those of the moving window's monitor.
+        for (const MonitorMap::Monitor& m : map_.monitors()) {
+            const RECT r = MonitorMap::Convert(m, *own_, m.rect);
+            const int mlo = a.vertical ? r.left : r.top;
+            const int mhi = a.vertical ? r.right : r.bottom;
+            const int clo = std::max(from, static_cast<int>(a.vertical ? r.top : r.left));
+            const int chi = std::min(to, static_cast<int>(a.vertical ? r.bottom : r.right));
+            if (at < mlo || at >= mhi || clo >= chi) continue;
+
+            const int lo2 = a.vertical ? m.rect.left : m.rect.top;
+            const int hi2 = a.vertical ? m.rect.right : m.rect.bottom;
+            const int atM = std::clamp(MonitorMap::Convert(*own_, m, a.vertical, at), lo2,
+                                       std::max(lo2, hi2 - line));
+            DrawLine(layer, !a.vertical, atM - origin,
+                     MonitorMap::Convert(*own_, m, !a.vertical, clo) - cross,
+                     MonitorMap::Convert(*own_, m, !a.vertical, chi) - cross, color, style);
+        }
     }
 
     for (const DistanceLine& d : guides.distances) {

@@ -10,6 +10,7 @@
 #include <shellapi.h>
 
 #include "AboutDialog.h"
+#include "Calibration.h"
 #include "Config.h"
 #include "DarkMode.h"
 #include "Log.h"
@@ -244,6 +245,7 @@ void AppController::BeginMove(HWND window) {
     options.percent = config.percent;
     options.toleranceDip = config.toleranceDip;
     options.acrossMonitors = config.acrossMonitors;
+    options.calibrations = config.monitors;
     guides_.Begin(window, options);
     ::SetTimer(hwnd_, kTimerMoveAlive, 250, nullptr);
 }
@@ -309,6 +311,8 @@ void AppController::ShowTrayMenu() {
     ::AppendMenuW(menu, MF_STRING | (config.acrossMonitors ? MF_CHECKED : 0) |
                             (config.showAlignment || config.snap ? 0 : MF_GRAYED),
                   kCmdAcrossMonitors, L"Edges across all monitors");
+    ::AppendMenuW(menu, MF_STRING | (::GetSystemMetrics(SM_CMONITORS) > 1 ? 0 : MF_GRAYED),
+                  kCmdCalibrate, L"Calibrate monitors...");
     ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     ::AppendMenuW(menu, MF_STRING, kCmdSettings, L"Settings...");
     ::AppendMenuW(menu, MF_STRING, kCmdOpenConfig, L"Open configuration");
@@ -404,6 +408,11 @@ bool AppController::HandleCommand(UINT command) {
     switch (command) {
     case kCmdPause:        SetPaused(!paused_); return true;
     case kCmdAcrossMonitors: ToggleAcrossMonitors(); return true;
+    case kCmdCalibrate:
+        if (!ShowCalibration(instance_, hwnd_)) {
+            ShowTrayBalloon(L"WinAlign", L"There is no monitor beside the primary one to calibrate.", false);
+        }
+        return true;
     case kCmdSettings:     ShowSettingsWindow(instance_, hwnd_); return true;
     case kCmdOpenConfig:   ConfigStore::Instance().OpenInEditor(); return true;
     case kCmdReloadConfig: ReloadConfig(/*quiet=*/false); return true;
