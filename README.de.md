@@ -41,7 +41,8 @@ Bildschirm sehen sie selbst wie ein Fadenkreuz aus.
 Wird das Fenster an einer gestrichelten Linie losgelassen, also höchstens
 8 Pixel (einstellbar mit `edges.tolerance`) daneben (bei 100 % Skalierung), setzt WinAlign es genau darauf. Beim
 Verschieben bleibt die Größe gleich, bei einer Größenänderung rasten nur die
-gezogenen Kanten ein.
+gezogenen Kanten ein. Auch beim Ziehen eines Randes kann die Mitte des Fensters
+einrasten: Die gezogene Kante geht dann dorthin, wo die Mitte passt.
 
 Mit gedrückter **Strg-Taste** beim Loslassen bleibt das Fenster, wo es ist. Hat
 Windows es am Bildschirmrand selbst angedockt oder maximiert, greift WinAlign

@@ -39,9 +39,16 @@ void AddDistances(const Span& w, const Span& area, bool horizontal, Guides& out)
     }
 }
 
-/// Adds the alignments of one axis: edges first, the centre only if no edge matches.
+/// Which sides of one axis a resize drags; a moved window drags neither.
+enum class Dragged { None, Low, High };
+
+/**
+ * Adds the alignments of one axis: edges first, the centre only if no edge
+ * matches. Resizing, only the dragged edge counts: the centre moves with it,
+ * at half the speed, so it can be aligned even when the fixed edge already is.
+ */
 void AddAligns(const Span& w, const Span& area, const std::vector<RECT>& others, bool x,
-               int tolerance, Guides& out) {
+               int tolerance, Dragged dragged, Guides& out) {
     auto closest = [&](int edge, AlignKind kind) {
         AlignLine best;
         bool found = false;
@@ -70,19 +77,39 @@ void AddAligns(const Span& w, const Span& area, const std::vector<RECT>& others,
 
     const bool low = closest(w.lo, AlignKind::LowEdge);
     const bool high = closest(w.hi, AlignKind::HighEdge);
-    if (!low && !high) closest(w.centre(), AlignKind::Centre);
+    const bool edge = dragged == Dragged::Low    ? low
+                      : dragged == Dragged::High ? high
+                                                 : low || high;
+    if (!edge) closest(w.centre(), AlignKind::Centre);
+}
+
+/// Whether \p now is \p start resized; moving changes both sides of an axis.
+bool Resized(const RECT& start, const RECT& now) {
+    const bool left = start.left != now.left;
+    const bool right = start.right != now.right;
+    const bool top = start.top != now.top;
+    const bool bottom = start.bottom != now.bottom;
+    return (left || right || top || bottom) && !(left && right) && !(top && bottom);
+}
+
+/// The side of one axis a resize from \p start to \p now drags.
+Dragged DraggedSide(const RECT& start, const RECT& now, bool x) {
+    if (!Resized(start, now)) return Dragged::None;
+    const Span s = Along(start, x);
+    const Span n = Along(now, x);
+    return s.lo != n.lo ? Dragged::Low : s.hi != n.hi ? Dragged::High : Dragged::None;
 }
 
 }  // namespace
 
-Guides ComputeGuides(const RECT& moving, const RECT& area, const std::vector<RECT>& others,
-                     int tolerance) {
+Guides ComputeGuides(const RECT& start, const RECT& moving, const RECT& area,
+                     const std::vector<RECT>& others, int tolerance) {
     Guides out;
     for (const bool x : {true, false}) {
         const Span w = Along(moving, x);
         const Span a = Along(area, x);
         AddDistances(w, a, x, out);
-        AddAligns(w, a, others, x, tolerance, out);
+        AddAligns(w, a, others, x, tolerance, DraggedSide(start, moving, x), out);
     }
     return out;
 }
@@ -90,14 +117,12 @@ Guides ComputeGuides(const RECT& moving, const RECT& area, const std::vector<REC
 RECT ComputeSnap(const RECT& start, const RECT& now, const std::vector<AlignLine>& aligns) {
     if (::EqualRect(&start, &now)) return now;
 
-    const bool left = start.left != now.left;
-    const bool right = start.right != now.right;
-    const bool top = start.top != now.top;
-    const bool bottom = start.bottom != now.bottom;
-    const bool moved = (left && right) || (top && bottom);
-
     RECT snapped = now;
-    if (!moved) {
+    if (Resized(start, now)) {
+        const bool left = start.left != now.left;
+        const bool right = start.right != now.right;
+        const bool top = start.top != now.top;
+        const bool bottom = start.bottom != now.bottom;
         for (const AlignLine& a : aligns) {
             if (a.kind == AlignKind::LowEdge) {
                 if (a.vertical && left) snapped.left = a.at;
@@ -105,6 +130,13 @@ RECT ComputeSnap(const RECT& start, const RECT& now, const std::vector<AlignLine
             } else if (a.kind == AlignKind::HighEdge) {
                 if (a.vertical && right) snapped.right = a.at;
                 if (!a.vertical && bottom) snapped.bottom = a.at;
+            } else if (a.vertical) {
+                // Only the dragged side moves, so it goes twice as far as the centre.
+                if (left) snapped.left = 2 * a.at - now.right;
+                if (right) snapped.right = 2 * a.at - now.left;
+            } else {
+                if (top) snapped.top = 2 * a.at - now.bottom;
+                if (bottom) snapped.bottom = 2 * a.at - now.top;
             }
         }
         return snapped;
