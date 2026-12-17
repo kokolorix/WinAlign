@@ -74,6 +74,16 @@ private:
     /// Puts the loaded configuration into effect.
     void ApplyConfig();
 
+    /**
+     * \brief Pauses or resumes WinAlign, as the "Paused" entry of the tray menu does.
+     *
+     * Paused, the movement hook is removed: no guides, no snapping, and
+     * nothing is watched until it is resumed. The state is not saved; every
+     * start begins unpaused, as in MinFlyout.
+     * \param paused \c true pauses.
+     */
+    void SetPaused(bool paused);
+
     void BeginMove(HWND window);
     void EndMove(bool snap);
 
@@ -92,6 +102,7 @@ private:
     HICON         trayIcon_ = nullptr;      ///< Small icon for the notification area.
     UINT          taskbarCreatedMsg_ = 0;   ///< Broadcast of a restarted Explorer.
     ULONGLONG     quietReloadUntil_ = 0;    ///< Until then a file change is our own echo.
+    bool          paused_ = false;          ///< Guides and snapping paused from the tray menu.
     ConfigWatcher watcher_;                 ///< Reports saves of the configuration file.
     MoveWatcher   mover_;                   ///< Reports window movements.
     GuideOverlay  guides_;                  ///< Draws the guides.

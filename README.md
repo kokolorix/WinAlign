@@ -53,7 +53,10 @@ administrator, too. Otherwise Windows does not report the movements.
 ## Use
 
 - **Double click on the tray icon:** settings window.
-- **Right click:** menu with settings, configuration file, backup, log, About and Exit.
+- **Right click:** menu with *Paused*, settings, configuration file, backup, log, About and Exit.
+- **Paused** (top of the tray menu, as in MinFlyout): no guides and no snapping until it
+  is clicked again; window movements are not watched meanwhile. The tooltip of the tray
+  icon says *Paused*. Every start begins unpaused.
 - **`WinAlign.exe /settings`** (also `-settings` or `--settings`): opens the
   settings window. If WinAlign is already running, the running instance opens it.
 - **Exit** is also at the bottom left of the settings window, below the pages.

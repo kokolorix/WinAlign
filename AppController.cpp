@@ -169,7 +169,7 @@ void AppController::ApplyConfig() {
     log::SetFileLogging(config.logToFile);
     darkmode::SetMode(config.theme);
 
-    if (!config.showGuides && !config.showAlignment && !config.snap) {
+    if (paused_ || (!config.showGuides && !config.showAlignment && !config.snap)) {
         EndMove(false);
         mover_.Stop();
     } else if (!mover_.Start(hwnd_)) {
@@ -202,6 +202,16 @@ void AppController::ReloadConfig(bool quiet) {
         WRITE_INFO_LOG(L"Configuration reloaded", config.path);
     }
     SettingsWindowConfigReloaded();
+}
+
+void AppController::SetPaused(bool paused) {
+    if (paused == paused_) return;
+    paused_ = paused;
+    // ApplyConfig removes the movement hook while paused and puts it back
+    // afterwards, as far as the configuration wants it at all.
+    ApplyConfig();
+    AddTrayIcon();  // the tooltip says whether we are paused
+    WRITE_INFO_LOG(paused_ ? L"Paused" : L"Resumed");
 }
 
 // --- Guides ----------------------------------------------------------------
@@ -241,8 +251,8 @@ void AppController::AddTrayIcon() {
     nid.uCallbackMessage = WM_WALIGN_TRAY;
     nid.hIcon = trayIcon_ ? trayIcon_ : ::LoadIconW(nullptr, IDI_APPLICATION);
     // The build stamp answers "am I running what I just built?" at a glance.
-    const std::wstring tip = std::wstring(L"WinAlign ") + VersionString() + L"  (" + BuildStamp() +
-                             L")\nDouble click opens the settings";
+    std::wstring tip = std::wstring(L"WinAlign ") + VersionString() + L"  (" + BuildStamp() + L")";
+    tip += paused_ ? L"\nPaused" : L"\nDouble click opens the settings";
     ::lstrcpynW(nid.szTip, tip.c_str(), ARRAYSIZE(nid.szTip));
 
     // NIM_ADD fails if the icon still exists (TaskbarCreated after a DPI
@@ -278,6 +288,8 @@ void AppController::ShowTrayMenu() {
     HMENU menu = ::CreatePopupMenu();
     if (!menu) return;
 
+    ::AppendMenuW(menu, MF_STRING | (paused_ ? MF_CHECKED : 0), kCmdPause, L"Paused");
+    ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     ::AppendMenuW(menu, MF_STRING, kCmdSettings, L"Settings...");
     ::AppendMenuW(menu, MF_STRING, kCmdOpenConfig, L"Open configuration");
     ::AppendMenuW(menu, MF_STRING, kCmdReloadConfig, L"Reload configuration");
@@ -370,6 +382,7 @@ void AppController::ShowAbout() {
 
 bool AppController::HandleCommand(UINT command) {
     switch (command) {
+    case kCmdPause:        SetPaused(!paused_); return true;
     case kCmdSettings:     ShowSettingsWindow(instance_, hwnd_); return true;
     case kCmdOpenConfig:   ConfigStore::Instance().OpenInEditor(); return true;
     case kCmdReloadConfig: ReloadConfig(/*quiet=*/false); return true;
