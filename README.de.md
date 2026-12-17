@@ -48,7 +48,7 @@ eine Linie auf dem Tisch geknickt. **Calibrate monitors...** (Tray-Menü oder
 Einstellungen) gleicht das aus: auf jedem anderen Monitor zuerst die orange
 Mittellinie auf die blaue Mittellinie des Hauptmonitors ziehen (das verschiebt
 alle drei), dann die obere oder untere orange Linie auf ihre blaue (die
-äusseren spreizen sich um die Mitte), dann Enter.
+äusseren spreizen sich um die Mitte), dann OK.
 WinAlign speichert Massstab und Versatz pro Monitor in `edges.monitors` und
 zeichnet jedes Stück einer Linie, und rastet ein, wo sie physisch weiterläuft.
 

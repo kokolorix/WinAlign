@@ -45,7 +45,7 @@ one stands higher than the display settings say, such a line is broken on the
 desk. **Calibrate monitors...** (tray menu or settings) fixes that: on each
 other monitor, drag the orange middle line onto the blue middle line of the
 primary monitor (this moves all three), then the upper or lower orange line
-onto its blue one (the outer lines spread around the middle), and press Enter. WinAlign stores scale and shift per monitor
+onto its blue one (the outer lines spread around the middle), and press OK. WinAlign stores scale and shift per monitor
 in `edges.monitors` and from then on draws each piece of a line, and snaps,
 where it physically continues.
 

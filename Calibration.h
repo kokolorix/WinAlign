@@ -17,9 +17,9 @@ namespace walign {
  * the outer ones spread around it. The user
  * drags them with the mouse, or moves them with the arrow keys, until they continue the
  * reference lines on the desk. From the two pairs follow scale and shift of
- * that monitor (\ref MonitorCalibration). Enter writes them to
+ * that monitor (\ref MonitorCalibration). OK or Enter writes them to
  * \c edges.monitors, turns on \c edges.acrossMonitors and posts
- * \ref WM_WALIGN_SETTINGS to \p controller; Esc closes without saving.
+ * \ref WM_WALIGN_SETTINGS to \p controller; Cancel or Esc closes without saving.
  *
  * \param instance   Module instance.
  * \param controller Window that reloads the configuration.

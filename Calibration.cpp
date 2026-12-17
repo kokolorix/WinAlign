@@ -46,6 +46,8 @@ struct State {
     int  reference[2][2]{};         ///< [axis x?][line]: the lines on the primary monitor.
     int  selected = 0;              ///< Handle in the selection order: target * 3 + handle, see \ref Handle.
     bool dragging = false;
+    int  hover = 0;                 ///< Button under the mouse, see \ref Button.
+    int  pressed = 0;               ///< Button the left mouse button went down on.
     UINT dpi = 96;
     HFONT font = nullptr;
 
@@ -116,10 +118,54 @@ void Line(const State& s, HDC dc, const RECT& m, bool x, int at, COLORREF color,
     Fill(dc, r, color);
 }
 
+/// The buttons at the lower right of the primary monitor.
+enum Button { kNoButton = 0, kCancel = 1, kOk = 2 };
+
+/// \return Where button \p b is, in screen coordinates.
+RECT ButtonRect(const State& s, int b) {
+    const int w = s.Px(96);
+    const int h = s.Px(32);
+    const int gap = s.Px(8);
+    const int margin = s.Px(24);
+    const int right = s.primary.rect.right - margin - (b == kCancel ? w + gap : 0);
+    const int bottom = s.primary.rect.bottom - margin;
+    return RECT{right - w, bottom - h, right, bottom};
+}
+
+/// \return The button at \p pt, or \ref kNoButton.
+int ButtonAt(const State& s, POINT pt) {
+    for (const int b : {kCancel, kOk}) {
+        const RECT r = ButtonRect(s, b);
+        if (::PtInRect(&r, pt)) return b;
+    }
+    return kNoButton;
+}
+
+void PaintButton(const State& s, HDC dc, int b) {
+    RECT r = ButtonRect(s, b);
+    ::OffsetRect(&r, -s.bounds.left, -s.bounds.top);
+    const bool hot = s.hover == b;
+    const bool ok = b == kOk;
+    const COLORREF face = ok ? (hot ? RGB(185, 220, 125) : RGB(164, 206, 104))
+                             : (hot ? RGB(62, 62, 62) : RGB(45, 45, 45));
+    const COLORREF border = ok ? face : RGB(85, 85, 85);
+    const HGDIOBJ brush = ::SelectObject(dc, ::GetStockObject(DC_BRUSH));
+    const HGDIOBJ pen = ::SelectObject(dc, ::GetStockObject(DC_PEN));
+    ::SetDCBrushColor(dc, face);
+    ::SetDCPenColor(dc, border);
+    ::RoundRect(dc, r.left, r.top, r.right, r.bottom, s.Px(8), s.Px(8));
+    ::SelectObject(dc, pen);
+    ::SelectObject(dc, brush);
+    ::SetTextColor(dc, ok ? RGB(20, 20, 20) : kText);
+    ::DrawTextW(dc, ok ? L"OK" : L"Cancel", -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+}
+
 void Text(const State& s, HDC dc, const RECT& monitor, const std::wstring& text) {
     RECT r = monitor;
     ::OffsetRect(&r, -s.bounds.left, -s.bounds.top);
     ::InflateRect(&r, -s.Px(40), -s.Px(40));
+    // Clear of the buttons, which sit in the lower right of the primary monitor.
+    if (::EqualRect(&monitor, &s.primary.rect)) r.bottom -= s.Px(32 + 24);
     ::SetTextColor(dc, kText);
     ::DrawTextW(dc, text.c_str(), -1, &r, DT_CENTER | DT_BOTTOM | DT_WORDBREAK | DT_NOPREFIX);
 }
@@ -148,7 +194,9 @@ void Paint(const State& s, HDC dc) {
          L"the outer lines spread or close around the middle.\n"
          L"Keyboard: Tab selects a line, the arrow keys move it (with Shift by 10), "
          L"Backspace resets the monitor.\n"
-         L"Enter saves, Esc cancels.");
+         L"OK or Enter saves, Cancel or Esc closes without saving.");
+    PaintButton(s, dc, kCancel);
+    PaintButton(s, dc, kOk);
 
     for (size_t i = 0; i < s.targets.size(); ++i) {
         const Target& t = s.targets[i];
@@ -282,7 +330,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         return 1;
 
     case WM_LBUTTONDOWN:
-        if (Pick(*s, ScreenPoint(*s, lParam))) {
+        s->pressed = ButtonAt(*s, ScreenPoint(*s, lParam));
+        if (s->pressed != kNoButton) {
+            ::SetCapture(hwnd);
+        } else if (Pick(*s, ScreenPoint(*s, lParam))) {
             s->dragging = true;
             ::SetCapture(hwnd);
             ::InvalidateRect(hwnd, nullptr, FALSE);
@@ -290,6 +341,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         return 0;
     case WM_MOUSEMOVE: {
         const POINT pt = ScreenPoint(*s, lParam);
+        const int hover = ButtonAt(*s, pt);
+        if (hover != s->hover) {
+            s->hover = hover;
+            ::InvalidateRect(hwnd, nullptr, FALSE);
+        }
         if (s->dragging) {
             Target& t = SelectedTarget(*s);
             MoveHandle(t, SelectedHandle(*s), t.x ? pt.x : pt.y);
@@ -297,16 +353,29 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         }
         return 0;
     }
-    case WM_LBUTTONUP:
-    case WM_CAPTURECHANGED:
-        if (s->dragging) {
-            s->dragging = false;
-            if (msg == WM_LBUTTONUP) ::ReleaseCapture();
+    case WM_LBUTTONUP: {
+        // A button acts when it is released over the one it was pressed on.
+        const int pressed = s->pressed;
+        s->pressed = kNoButton;
+        s->dragging = false;
+        ::ReleaseCapture();
+        if (pressed != kNoButton && pressed == ButtonAt(*s, ScreenPoint(*s, lParam))) {
+            if (pressed == kOk) Save(*s);
+            Close(*s);  // destroys s
         }
+        return 0;
+    }
+    case WM_CAPTURECHANGED:
+        s->dragging = false;
+        s->pressed = kNoButton;
         return 0;
     case WM_SETCURSOR: {
         POINT pt{};
         ::GetCursorPos(&pt);
+        if (ButtonAt(*s, pt) != kNoButton) {
+            ::SetCursor(::LoadCursorW(nullptr, IDC_HAND));
+            return TRUE;
+        }
         for (const Target& t : s->targets) {
             if (!::PtInRect(&t.monitor.rect, pt)) continue;
             for (int k = 0; k < kHandles; ++k) {
