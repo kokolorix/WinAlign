@@ -238,6 +238,24 @@ writes commit, branch and dirty state to `Version.h` and `Version.doxyfile`.
 Build the `Docs` project, or run `doxygen WinAlign.dox`; the result is
 `WinAlign\html\index.html`. Needs Doxygen and Graphviz on the PATH.
 
+### Release
+
+Build the `Release` project (under *Tools* in the solution; it is never part of a normal
+build) to publish a GitHub release:
+
+1. Write what is new in `release\ReleaseNotes.md` (Markdown; `{version}` is replaced by the
+   version), commit and push.
+2. Build `Release`. It builds WinAlign in Release for x64 and ARM64, packs each into
+   `WinAlign.Version.<version>.<platform>.zip` (folder `<platform>\` with `WinAlign.exe`,
+   `WinAlign.pdb` and `WinAlign.version.json`, the layout the updater expects), creates the
+   tag `Version<version>` on the built commit and the release `Version <version>` with the
+   notes as its text and the ZIPs as its assets. The ZIPs stay in `WinAlign\release`.
+
+It stops with an error on uncommitted changes, on a commit that is not pushed yet and on a
+tag that exists already. Needs the [GitHub CLI](https://cli.github.com), signed in with
+`gh auth login`. `msbuild release\Release.vcxproj -p:ReleaseDraft=true` creates a draft
+instead, which the updater does not see until it is published.
+
 ### Icon
 
 The icon is maintained in `WinAlign.gfie` (Greenfish Icon Editor, each size

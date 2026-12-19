@@ -246,6 +246,25 @@ und schreibt Commit, Branch und Dirty-Status nach `Version.h` und
 Das Projekt `Docs` bauen oder `doxygen WinAlign.dox` aufrufen; das Ergebnis ist
 `WinAlign\html\index.html`. Doxygen und Graphviz müssen im PATH sein.
 
+### Release
+
+Das Projekt `Release` (in der Solution unter *Tools*, nie Teil eines normalen Builds)
+veröffentlicht ein GitHub-Release:
+
+1. In `release\ReleaseNotes.md` beschreiben, was neu ist (Markdown; `{version}` wird durch die
+   Version ersetzt), committen und pushen.
+2. `Release` bauen. Es baut WinAlign in Release für x64 und ARM64, packt beides in
+   `WinAlign.Version.<Version>.<Plattform>.zip` (Ordner `<Plattform>\` mit `WinAlign.exe`,
+   `WinAlign.pdb` und `WinAlign.version.json`, so wie der Updater es erwartet), legt das Tag
+   `Version<Version>` auf den gebauten Commit und das Release `Version <Version>` mit den Notes
+   als Text und den ZIPs als Assets an. Die ZIPs bleiben in `WinAlign\release`.
+
+Es bricht mit einem Fehler ab bei nicht committeten Änderungen, bei einem noch nicht
+gepushten Commit und bei einem schon vorhandenen Tag. Braucht die
+[GitHub CLI](https://cli.github.com), angemeldet mit `gh auth login`.
+`msbuild release\Release.vcxproj -p:ReleaseDraft=true` legt stattdessen einen Entwurf an,
+den der Updater erst sieht, wenn er auf GitHub veröffentlicht ist.
+
 ### Icon
 
 Das Icon wird in `WinAlign.gfie` gepflegt (Greenfish Icon Editor, jede Größe
