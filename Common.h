@@ -42,6 +42,7 @@ constexpr UINT kCmdPause         = 109;  ///< Pause or resume guides and snappin
 constexpr UINT kCmdAcrossMonitors = 110; ///< Switch \c edges.acrossMonitors in the configuration.
 constexpr UINT kCmdCalibrate     = 111;  ///< Line up the monitors, see Calibration.h.
 constexpr UINT kCmdEditLines     = 112;  ///< Place the own guide lines, see GuideLineEditor.h.
+constexpr UINT kCmdUpdates       = 113;  ///< Open the update dialog, see Updater.h.
 /** @} */
 
 /// Timeout in milliseconds for \c SendMessageTimeout to foreign windows.
@@ -60,5 +61,16 @@ UINT WindowDpi(HWND hwnd);
  * \return DPI value, never 0.
  */
 UINT DpiForPoint(POINT pt);
+
+/**
+ * \brief Puts a dialog in the middle of the screen the pointer is on.
+ *
+ * The owner of our dialogs is the invisible control window in the corner of
+ * the primary screen, and centring on it would put the dialog wherever that
+ * happens to be rather than where the user just clicked the tray icon.
+ *
+ * \param dialog The dialog.
+ */
+void CentreOnPointerScreen(HWND dialog);
 
 }  // namespace walign

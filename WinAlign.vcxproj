@@ -169,8 +169,8 @@
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
-      <!-- dbghelp: symbols for the call stack column of the log; d2d1, dwrite: settings window. -->
-      <AdditionalDependencies>user32.lib;gdi32.lib;shell32.lib;advapi32.lib;ole32.lib;uuid.lib;comctl32.lib;dbghelp.lib;d2d1.lib;dwrite.lib;dwmapi.lib;shcore.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- dbghelp: symbols for the call stack column of the log; d2d1, dwrite: settings window; winhttp, bcrypt: update. -->
+      <AdditionalDependencies>user32.lib;gdi32.lib;shell32.lib;advapi32.lib;ole32.lib;uuid.lib;comctl32.lib;dbghelp.lib;d2d1.lib;dwrite.lib;dwmapi.lib;shcore.lib;winhttp.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PreBuildEvent>
       <Command>powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(ProjectDir)Tools\GenerateVersion.ps1" -ProjectDir "$(ProjectDir)." -OutputPath "$(ProjectDir)Version.h" -DoxygenPath "$(ProjectDir)Version.doxyfile" -VersionFile "$(ProjectDir)Version.txt"</Command>
@@ -238,6 +238,12 @@ if errorlevel 1 exit /b 1
     <ClInclude Include="SettingsWindow.h">
       <DependentUpon>SettingsWindow.cpp</DependentUpon>
     </ClInclude>
+    <ClInclude Include="Unzip.h">
+      <DependentUpon>Unzip.cpp</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="Updater.h">
+      <DependentUpon>Updater.cpp</DependentUpon>
+    </ClInclude>
     <ClInclude Include="framework.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="Resource.h" />
@@ -262,6 +268,8 @@ if errorlevel 1 exit /b 1
     <ClCompile Include="Log.cpp" />
     <ClCompile Include="SettingsBackup.cpp" />
     <ClCompile Include="SettingsWindow.cpp" />
+    <ClCompile Include="Unzip.cpp" />
+    <ClCompile Include="Updater.cpp" />
     <ClCompile Include="WinAlign.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>

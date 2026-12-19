@@ -75,6 +75,12 @@
     <ClInclude Include="SettingsWindow.h">
       <Filter>User interface</Filter>
     </ClInclude>
+    <ClInclude Include="Unzip.h">
+      <Filter>Application</Filter>
+    </ClInclude>
+    <ClInclude Include="Updater.h">
+      <Filter>Application</Filter>
+    </ClInclude>
     <ClInclude Include="framework.h">
       <Filter>Application</Filter>
     </ClInclude>
@@ -142,6 +148,12 @@
     </ClCompile>
     <ClCompile Include="SettingsWindow.cpp">
       <Filter>User interface</Filter>
+    </ClCompile>
+    <ClCompile Include="Unzip.cpp">
+      <Filter>Application</Filter>
+    </ClCompile>
+    <ClCompile Include="Updater.cpp">
+      <Filter>Application</Filter>
     </ClCompile>
     <ClCompile Include="WinAlign.cpp">
       <Filter>Application</Filter>

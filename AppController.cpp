@@ -18,6 +18,7 @@
 #include "Resource.h"
 #include "SettingsBackup.h"
 #include "SettingsWindow.h"
+#include "Updater.h"
 
 namespace walign {
 namespace {
@@ -119,7 +120,19 @@ bool AppController::Init(HINSTANCE instance) {
         ShowTrayBalloon(L"Configuration error", config.error, true);
     } else {
         WRITE_INFO_LOG(L"Configuration loaded", config.path);
+        if (updater::JustUpdated()) {
+            ShowTrayBalloon(L"WinAlign updated", std::wstring(L"Now running version ") + VersionString() + L".",
+                            false);
+        }
     }
+
+    // Asks GitHub for a newer release, see Updater.h. Found in the background,
+    // it is announced with a balloon; a click on it opens the update dialog.
+    updater::Host host;
+    host.owner = hwnd_;
+    host.found = [this] { ShowUpdateBalloon(); };
+    host.exit = [this] { ::PostMessageW(hwnd_, WM_COMMAND, kCmdExit, 0); };
+    updater::Start(std::move(host), config.checkForUpdates);
 
     WRITE_INFO_LOG(log::dformat(L"WinAlign {} started, {}, build {}", VersionString(),
                                 CommitDescription(), BuildStamp()),
@@ -129,6 +142,7 @@ bool AppController::Init(HINSTANCE instance) {
 
 void AppController::Shutdown() {
     WRITE_INFO_LOG(L"Shutting down");
+    updater::Stop();
     watcher_.Stop();
     mover_.Stop();
     guides_.Destroy();
@@ -170,6 +184,7 @@ void AppController::ApplyConfig() {
     const Config& config = ConfigStore::Instance().current();
     log::SetFileLogging(config.logToFile);
     darkmode::SetMode(config.theme);
+    updater::SetAutomatic(config.checkForUpdates);
 
     if (paused_ || (!config.showGuides && !config.showAlignment && !config.snap)) {
         EndMove(false);
@@ -301,9 +316,17 @@ void AppController::ShowTrayBalloon(const wchar_t* title, const std::wstring& te
     nid.uID = kTrayId;
     nid.uFlags = NIF_INFO;
     nid.dwInfoFlags = error ? NIIF_ERROR : NIIF_INFO;
+    updateBalloon_ = false;  // a click on this one opens nothing
     ::lstrcpynW(nid.szInfoTitle, title, ARRAYSIZE(nid.szInfoTitle));
     ::lstrcpynW(nid.szInfo, text.c_str(), ARRAYSIZE(nid.szInfo));
     ::Shell_NotifyIconW(NIM_MODIFY, &nid);
+}
+
+void AppController::ShowUpdateBalloon() {
+    ShowTrayBalloon(L"WinAlign update",
+                    L"Version " + updater::AvailableVersion() + L" is available. Click here to install it.",
+                    false);
+    updateBalloon_ = true;
 }
 
 void AppController::ShowTrayMenu() {
@@ -345,6 +368,10 @@ void AppController::ShowTrayMenu() {
     ::AppendMenuW(menu, MF_STRING, kCmdOpenLog, L"Open log");
     ::AppendMenuW(menu, MF_STRING, kCmdOpenLogFolder, L"Open log folder");
     ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    const std::wstring update = updater::UpdateAvailable()
+                                    ? L"Update to " + updater::AvailableVersion() + L"..."
+                                    : std::wstring(L"Check for updates...");
+    ::AppendMenuW(menu, MF_STRING, kCmdUpdates, update.c_str());
     ::AppendMenuW(menu, MF_STRING, kCmdAbout, L"About WinAlign...");
     ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     ::AppendMenuW(menu, MF_STRING, kCmdExit, L"Exit");
@@ -435,6 +462,7 @@ bool AppController::HandleCommand(UINT command) {
     case kCmdBackupConfig: BackupConfiguration(); return true;
     case kCmdCompareConfig: CompareConfiguration(); return true;
     case kCmdAbout:        ShowAbout(); return true;
+    case kCmdUpdates:      updater::ShowDialog(instance_, hwnd_); return true;
     case kCmdExit:         ::PostQuitMessage(0); return true;
     default:               return false;
     }
@@ -505,6 +533,11 @@ LRESULT AppController::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             ShowTrayMenu();
         } else if (event == WM_LBUTTONDBLCLK) {
             HandleCommand(kCmdSettings);
+        } else if (event == NIN_BALLOONUSERCLICK) {
+            if (updateBalloon_) HandleCommand(kCmdUpdates);
+            updateBalloon_ = false;
+        } else if (event == NIN_BALLOONTIMEOUT) {
+            updateBalloon_ = false;
         }
         return 0;
     }

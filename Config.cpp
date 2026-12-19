@@ -110,6 +110,11 @@ constexpr const char* kTemplate =
     "  // %APPDATA% lives on a network share that reports no changes.\n"
     "  \"watchConfig\": true,\n"
     "\n"
+    "  // Ask GitHub a minute after the start and then every six hours whether a\n"
+    "  // newer release is out, and offer it at the tray icon. Nothing is installed\n"
+    "  // without being asked; \"Check for updates...\" in the tray menu works either way.\n"
+    "  \"checkForUpdates\": true,\n"
+    "\n"
     "}\n";
 
 /**
@@ -432,6 +437,7 @@ bool ConfigStore::ParseInto(const std::wstring& text, Config& out) {
     out.snap = root.boolean(L"snap", true);
     out.logToFile = root.boolean(L"logToFile", false);
     out.watchConfig = root.boolean(L"watchConfig", true);
+    out.checkForUpdates = root.boolean(L"checkForUpdates", true);
     return true;
 }
 

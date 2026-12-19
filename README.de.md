@@ -121,7 +121,7 @@ nicht.
 ## Bedienung
 
 - **Doppelklick auf das Tray-Icon:** Einstellungsfenster.
-- **Rechtsklick:** Menü mit *Paused*, *Edges across all monitors*, *Calibrate monitors*, *Edit guide lines*, Einstellungen, Konfigurationsdatei, Backup, Log, About und Exit.
+- **Rechtsklick:** Menü mit *Paused*, *Edges across all monitors*, *Calibrate monitors*, *Edit guide lines*, Einstellungen, Konfigurationsdatei, Backup, Log, *Check for updates* (*Update to ...*, sobald ein neueres Release da ist), About und Exit.
 - **Paused** (oben im Tray-Menü, wie bei MinFlyout): keine Hilfslinien und kein Einrasten,
   bis der Eintrag nochmals angeklickt wird; Fensterbewegungen werden solange nicht
   beobachtet. Der Tooltip des Tray-Icons zeigt *Paused*. Jeder Start beginnt unpausiert.
@@ -161,6 +161,7 @@ stehen; von Hand gespeicherte Änderungen wirken sofort.
 | `snap`        | `true`   | Beim Loslassen an nahen Kanten einrasten                    |
 | `logToFile`   | `false`  | Log zusätzlich in eine Datei neben der Konfiguration        |
 | `watchConfig` | `true`   | Konfiguration neu laden, sobald die Datei gespeichert wird  |
+| `checkForUpdates` | `true` | Eine Minute nach dem Start und dann alle sechs Stunden bei GitHub nach einem neueren Release fragen |
 
 ### Konfiguration zwischen Rechnern
 
@@ -187,6 +188,32 @@ gesucht; ein nur über letzteren gefundener Pfad zählt erst, wenn die Versionsr
 
 `P:\Sachen\Settings` ist eine einzige Konstante oben in `SettingsBackup.h` – dasselbe
 Share und dieselbe Ablage wie bei MinFlyout.
+
+## Updates
+
+WinAlign fragt GitHub eine Minute nach dem Start und danach alle sechs Stunden nach dem
+[neuesten Release](https://github.com/kokolorix/WinAlign/releases/latest) (abschaltbar mit
+`checkForUpdates` oder in den Einstellungen unter *General → Updates*). Ein Release ist neuer,
+wenn die Version in seinem Tag (`Version1.0.0.46`) größer ist als die laufende. Es wird einmal mit
+einer Sprechblase am Tray-Icon gemeldet, und der Eintrag im Tray-Menü heißt dann
+*Update to 1.0.0.46...*. Installiert wird nur auf Anfrage.
+
+*Check for updates...* (Tray-Menü oder *Check now* in den Einstellungen) öffnet den Update-Dialog
+und prüft sofort. Dort:
+
+- **Update and restart** lädt das ZIP des Releases für die laufende Plattform
+  (`WinAlign.Version.<Version>.x64.zip` oder `...ARM64.zip`), prüft es gegen den SHA-256, den
+  GitHub für das Asset veröffentlicht, und übernimmt alle Dateien aus seinem Plattform-Ordner:
+  `WinAlign.exe`, `WinAlign.pdb` und `WinAlign.version.json`. Die EXE muss zum Marker passen
+  (Größe, SHA-256, Linkzeit) und zum Prozessor des laufenden Builds. Jede Datei wird neben die
+  laufende als `<Name>.new` geschrieben; die laufende wird in `<Name>.old` umbenannt, und die neue
+  bekommt ihren Namen. Danach startet WinAlign die neue EXE und beendet sich; die neue wartet auf
+  den alten Prozess und löscht die `.old`-Dateien.
+- **Release page** öffnet das Release im Browser, für die Release Notes oder um das ZIP von Hand
+  zu holen – etwa wenn WinAlign aus einem Ordner läuft, in den es nicht schreiben darf.
+
+Ein Release braucht deshalb pro Plattform ein ZIP, dessen Name auf `.<Plattform>.zip` endet und
+das einen gleichnamigen Ordner (`x64/`, `ARM64/`) mit den Dateien des Release-Builds enthält.
 
 ## Log
 

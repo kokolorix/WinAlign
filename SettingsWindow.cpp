@@ -334,7 +334,7 @@ struct Option {
 };
 
 /// Actions of \ref Kind::Action cards.
-enum class ActionId { None, OpenFile, OpenLog, OpenLogFolder, About, Backup, Compare, Calibrate, EditLines };
+enum class ActionId { None, OpenFile, OpenLog, OpenLogFolder, About, Backup, Compare, Calibrate, EditLines, Updates };
 
 /// One card (or heading) of a page.
 struct Item {
@@ -623,6 +623,12 @@ std::vector<Page> BuildPages() {
         p.items.push_back(Header(L"Backup"));
         p.items.push_back(Action(L"Back up the configuration", L"", ActionId::Backup, L"Back up"));
         p.items.push_back(Action(L"Compare with the backup", L"", ActionId::Compare, L"Compare"));
+        p.items.push_back(Header(L"Updates"));
+        p.items.push_back(Toggle(L"Check for updates",
+                                 L"Asks GitHub for a newer release a minute after the start and every six hours",
+                                 {L"checkForUpdates"}));
+        p.items.push_back(Action(L"Look for a newer release", L"Installs it on request and restarts WinAlign",
+                                 ActionId::Updates, L"Check now"));
         pages.push_back(std::move(p));
     }
     {
@@ -657,6 +663,7 @@ bool CurrentValue(const Config& c, const std::vector<std::wstring>& path) {
     if (key == L"show" && path.front() == L"guideLines") return c.showLines;
     if (key == L"watchConfig") return c.watchConfig;
     if (key == L"logToFile") return c.logToFile;
+    if (key == L"checkForUpdates") return c.checkForUpdates;
     return false;
 }
 
@@ -1211,6 +1218,9 @@ void SettingsWindow::RunAction(ActionId action) {
         break;
     case ActionId::EditLines:
         ::PostMessageW(controller_, WM_COMMAND, kCmdEditLines, 0);
+        break;
+    case ActionId::Updates:
+        ::PostMessageW(controller_, WM_COMMAND, kCmdUpdates, 0);
         break;
     default:
         break;
