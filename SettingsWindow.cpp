@@ -334,7 +334,7 @@ struct Option {
 };
 
 /// Actions of \ref Kind::Action cards.
-enum class ActionId { None, OpenFile, OpenLog, OpenLogFolder, About, Backup, Compare, Calibrate };
+enum class ActionId { None, OpenFile, OpenLog, OpenLogFolder, About, Backup, Compare, Calibrate, EditLines };
 
 /// One card (or heading) of a page.
 struct Item {
@@ -540,6 +540,13 @@ std::vector<Page> BuildPages() {
         p.items.push_back(Action(L"Calibrate monitors",
                                  L"For monitors with different pixel density, or that stand higher or lower",
                                  ActionId::Calibrate, L"Calibrate"));
+        p.items.push_back(Header(L"Guide lines"));
+        p.items.push_back(Toggle(L"Show guide lines",
+                                 L"Your own lines, drawn while a window is moved; windows align with them either way",
+                                 {L"guideLines", L"show"}));
+        p.items.push_back(Action(L"Edit guide lines",
+                                 L"Place, move and remove them with the mouse, on every monitor; also in the tray menu",
+                                 ActionId::EditLines, L"Edit"));
         p.items.push_back(Header(L"When it is released"));
         p.items.push_back(Toggle(L"Snap to close edges",
                                  L"Edges of the screen and of other windows; hold Ctrl to skip",
@@ -590,6 +597,16 @@ std::vector<Page> BuildPages() {
                                   {L"Solid", L"\"solid\""},
                                   {L"Dashed", L"\"dashed\""},
                                   {L"Dotted", L"\"dotted\""}}));
+        p.items.push_back(Header(L"Guide lines"));
+        p.items.push_back(ColorChoice(L"Colour in the light theme", L"Your own guide lines",
+                                      {L"guideLines", L"colorLight"}, LineColors()));
+        p.items.push_back(ColorChoice(L"Colour in the dark theme", L"Your own guide lines",
+                                      {L"guideLines", L"colorDark"}, LineColors()));
+        p.items.push_back(Choice(L"Line style", L"Their opacity is that of the edges",
+                                 {L"guideLines", L"style"},
+                                 {{L"Solid", L"\"solid\""},
+                                  {L"Dashed", L"\"dashed\""},
+                                  {L"Dotted", L"\"dotted\""}}));
         pages.push_back(std::move(p));
     }
     {
@@ -637,6 +654,7 @@ bool CurrentValue(const Config& c, const std::vector<std::wstring>& path) {
     if (key == L"showAlignment") return c.showAlignment;
     if (key == L"snap") return c.snap;
     if (key == L"acrossMonitors") return c.acrossMonitors;
+    if (key == L"show" && path.front() == L"guideLines") return c.showLines;
     if (key == L"watchConfig") return c.watchConfig;
     if (key == L"logToFile") return c.logToFile;
     return false;
@@ -672,7 +690,7 @@ std::wstring CurrentLiteral(const Config& c, const std::vector<std::wstring>& pa
         return std::wstring();
     }
     const bool cross = path[0] == L"crosshair";
-    const LineLook& look = cross ? c.crosshair : c.edges;
+    const LineLook& look = cross ? c.crosshair : path[0] == L"guideLines" ? c.lineLook : c.edges;
     if (key == L"colorLight") return json::Quote(HexColor(look.light));
     if (key == L"colorDark") return json::Quote(HexColor(look.dark));
     if (key == L"opacity") return std::to_wstring(look.opacity);
@@ -1190,6 +1208,9 @@ void SettingsWindow::RunAction(ActionId action) {
         break;
     case ActionId::Calibrate:
         ::PostMessageW(controller_, WM_COMMAND, kCmdCalibrate, 0);
+        break;
+    case ActionId::EditLines:
+        ::PostMessageW(controller_, WM_COMMAND, kCmdEditLines, 0);
         break;
     default:
         break;

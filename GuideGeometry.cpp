@@ -48,20 +48,27 @@ enum class Dragged { None, Low, High };
  * windows and the work area, so a window can be made half as large as one
  * below it; at the same offset an edge wins.
  */
-void AddAligns(const Span& w, const Span& area, const std::vector<RECT>& others, bool x,
-               int tolerance, Dragged dragged, Guides& out) {
+void AddAligns(const Span& w, const Span& area, const std::vector<RECT>& others,
+               const std::vector<FixedLine>& lines, bool x, int tolerance, Dragged dragged,
+               Guides& out) {
     auto closest = [&](int edge, AlignKind kind) {
         AlignLine best;
         bool found = false;
-        auto consider = [&](int at, const Span& o) {
+        auto consider = [&](int at, const Span& o, bool own = false) {
             const int offset = std::abs(edge - at);
             if (offset > tolerance || (found && offset >= best.offset)) return;
-            best = {x, kind, at, std::min(w.crossLo, o.crossLo), std::max(w.crossHi, o.crossHi), offset};
+            best = {x, kind, at, std::min(w.crossLo, o.crossLo), std::max(w.crossHi, o.crossHi),
+                    offset, own};
             found = true;
         };
         // The work area first: at the same offset it wins over another window.
         if (kind == AlignKind::LowEdge) consider(area.lo, area);
         if (kind == AlignKind::HighEdge) consider(area.hi, area);
+        // The user's own lines next, across the whole work area: they were
+        // put there on purpose. Every edge and the centre align with them.
+        for (const FixedLine& l : lines) {
+            if (l.vertical == x) consider(l.at, Span{l.at, l.at, area.crossLo, area.crossHi}, true);
+        }
         for (const RECT& r : others) {
             const Span o = Along(r, x);
             if (kind == AlignKind::Centre) {
@@ -109,13 +116,14 @@ Dragged DraggedSide(const RECT& start, const RECT& now, bool x) {
 }  // namespace
 
 Guides ComputeGuides(const RECT& start, const RECT& moving, const RECT& area,
-                     const std::vector<RECT>& others, int tolerance) {
+                     const std::vector<RECT>& others, const std::vector<FixedLine>& lines,
+                     int tolerance) {
     Guides out;
     for (const bool x : {true, false}) {
         const Span w = Along(moving, x);
         const Span a = Along(area, x);
         AddDistances(w, a, x, out);
-        AddAligns(w, a, others, x, tolerance, DraggedSide(start, moving, x), out);
+        AddAligns(w, a, others, lines, x, tolerance, DraggedSide(start, moving, x), out);
     }
     return out;
 }

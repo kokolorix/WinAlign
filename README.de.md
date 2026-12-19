@@ -52,6 +52,48 @@ alle drei), dann die obere oder untere orange Linie auf ihre blaue (die
 WinAlign speichert Massstab und Versatz pro Monitor in `edges.monitors` und
 zeichnet jedes Stück einer Linie, und rastet ein, wo sie physisch weiterläuft.
 
+## Eigene Hilfslinien
+
+Neben den Kanten der Fenster und des Bildschirms lassen sich eigene,
+feste Linien setzen, an denen sich Fenster ausrichten und einrasten wie an der
+Kante eines anderen Fensters: jede Kante und die Mitte, beim Verschieben wie
+beim Ziehen einer Kante. Solange ein Fenster bewegt wird, sind sie auf seinem
+Monitor gepunktet (orange) zu sehen; passt eine, wird sie als Kante darüber
+gezeichnet. Bei gleichem Abstand gewinnt der Arbeitsbereich, danach die eigenen
+Linien, danach andere Fenster.
+
+**Edit guide lines...** (Tray-Menü oder Einstellungen) legt eine dunkle,
+durchscheinende Fläche über alle Monitore:
+
+- **Doppelklick** setzt eine senkrechte Linie, mit **Umschalt** eine waagrechte;
+  **V** und **H** tun dasselbe an der Mausposition.
+- **Ziehen** verschiebt eine Linie. Sie rastet dabei auf Mitte, Dritteln und
+  Vierteln des Monitors, den Rändern des Arbeitsbereichs und den Kanten der
+  Fenster dahinter ein; mit **Strg** frei.
+- Vom Monitor **wegziehen**, **Rechtsklick** oder **Entf** entfernt sie.
+- Die gewählte Linie: **Pfeiltasten** verschieben (mit Umschalt um 10),
+  **P** wechselt zwischen Pixeln und Prozent des Monitors, **A** zwischen diesem
+  und allen Monitoren, **Tab** wählt die nächste.
+- **OK** oder **Enter** speichert, **Cancel** oder **Esc** verwirft.
+
+Gespeichert wird in `guideLines.lines`, eine Zeile pro Linie, und von Hand
+genauso bearbeitbar:
+
+```jsonc
+"guideLines": {
+  "show": true,
+  "lines": [
+    { "x": 640, "monitor": "DEL41A8#5&2c7a6b2&0&UID4353" },  // nur auf diesem Monitor
+    { "y": "50%" },                                          // auf jedem Monitor
+  ],
+},
+```
+
+`x` ist eine senkrechte, `y` eine waagrechte Linie, in Pixeln ab dem linken
+bzw. oberen Rand des Monitors oder in Prozent seiner Breite bzw. Höhe. Ohne
+`monitor` gilt die Linie auf jedem Monitor. Linien unter der Taskleiste zählen
+nicht.
+
 ## Einrasten
 
 Wird das Fenster an einer gestrichelten Linie losgelassen, also höchstens
@@ -74,7 +116,7 @@ nicht.
 ## Bedienung
 
 - **Doppelklick auf das Tray-Icon:** Einstellungsfenster.
-- **Rechtsklick:** Menü mit *Paused*, *Edges across all monitors*, *Calibrate monitors*, Einstellungen, Konfigurationsdatei, Backup, Log, About und Exit.
+- **Rechtsklick:** Menü mit *Paused*, *Edges across all monitors*, *Calibrate monitors*, *Edit guide lines*, Einstellungen, Konfigurationsdatei, Backup, Log, About und Exit.
 - **Paused** (oben im Tray-Menü, wie bei MinFlyout): keine Hilfslinien und kein Einrasten,
   bis der Eintrag nochmals angeklickt wird; Fensterbewegungen werden solange nicht
   beobachtet. Der Tooltip des Tray-Icons zeigt *Paused*. Jeder Start beginnt unpausiert.
@@ -107,6 +149,10 @@ stehen; von Hand gespeicherte Änderungen wirken sofort.
 | `edges.tolerance` | `8`  | Ab diesem Abstand gilt eine Kante als ausgerichtet und rastet ein (Pixel bei 100 %, 0–50) |
 | `edges.acrossMonitors` | `false` | Auch an Fenstern auf den anderen Monitoren ausrichten (auch im Tray-Menü) |
 | `edges.monitors` | – | Massstab und Versatz pro Monitor, geschrieben von *Calibrate monitors...* |
+| `guideLines.show` | `true` | Eigene Hilfslinien zeichnen, solange ein Fenster bewegt wird (ausgerichtet wird auch ohne) |
+| `guideLines.colorLight` / `colorDark` | `"#F7630C"` | Farbe der eigenen Hilfslinien im hellen / dunklen Design |
+| `guideLines.style` | `"dotted"` | `solid`, `dashed` oder `dotted`; die Deckkraft ist die der Kanten |
+| `guideLines.lines` | `[]` | Die Linien, geschrieben von *Edit guide lines...* oder von Hand |
 | `snap`        | `true`   | Beim Loslassen an nahen Kanten einrasten                    |
 | `logToFile`   | `false`  | Log zusätzlich in eine Datei neben der Konfiguration        |
 | `watchConfig` | `true`   | Konfiguration neu laden, sobald die Datei gespeichert wird  |

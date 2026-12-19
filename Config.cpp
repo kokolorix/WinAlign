@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cwchar>
 
 #include "Json.h"
 #include "JsonEdit.h"
@@ -82,6 +83,21 @@ constexpr const char* kTemplate =
     "    \"acrossMonitors\": false,\n"
     "  },\n"
     "\n"
+    "  // Guide lines of your own: windows align with them and snap to them like to\n"
+    "  // the edge of another window. \"Edit guide lines\" in the tray menu places\n"
+    "  // them with the mouse. show: draw them while a window is moved; colorLight,\n"
+    "  // colorDark, style as above (their opacity is that of the edges). lines:\n"
+    "  // one entry per line, \"x\" for a vertical and \"y\" for a horizontal one,\n"
+    "  // in pixels from the left or top of the monitor or in percent (\"50%\");\n"
+    "  // \"monitor\" names the monitor, without it the line is on every monitor.\n"
+    "  \"guideLines\": {\n"
+    "    \"show\": true,\n"
+    "    \"colorLight\": \"#F7630C\",\n"
+    "    \"colorDark\": \"#F7630C\",\n"
+    "    \"style\": \"dotted\",\n"
+    "    \"lines\": [],\n"
+    "  },\n"
+    "\n"
     "  // When the window is released close to such a line, put it exactly there.\n"
     "  // Hold Ctrl while releasing it to leave it where it is.\n"
     "  \"snap\": true,\n"
@@ -139,6 +155,37 @@ LineLook ReadLook(const json::Value& object, const LineLook& fallback, bool auto
                  : style == L"auto" && autoOk ? LineStyle::Auto
                                               : fallback.style;
     return look;
+}
+
+/**
+ * \brief Reads one entry of \c guideLines.lines.
+ * \param      entry <code>{ "x": 960 }</code>, <code>{ "y": "50%", "monitor": "..." }</code>.
+ * \param[out] out   The line.
+ * \return \c false if the entry names no usable position.
+ */
+bool ReadGuideLine(const json::Value& entry, GuideLine& out) {
+    if (!entry.is(json::Value::Type::Object)) return false;
+    const json::Value* at = entry.find(L"x");
+    out.vertical = at != nullptr;
+    if (!at) at = entry.find(L"y");
+    if (!at) return false;
+    out.monitor = entry.text(L"monitor");
+    if (at->is(json::Value::Type::Number)) {
+        out.value = at->asNumber();
+        out.percent = false;
+        return true;
+    }
+    // "50%", "33.3 %"
+    std::wstring text = at->asString();
+    while (!text.empty() && (text.back() == L' ' || text.back() == L'%')) {
+        out.percent = out.percent || text.back() == L'%';
+        text.pop_back();
+    }
+    wchar_t* end = nullptr;
+    out.value = std::wcstod(text.c_str(), &end);
+    if (text.empty() || !end || *end != L'\0' || !out.percent) return false;
+    out.value = std::clamp(out.value, 0.0, 100.0);
+    return true;
 }
 
 /**
@@ -232,6 +279,28 @@ bool WriteWholeFile(const std::wstring& path, const char* bytes) {
 }
 
 }  // namespace
+
+int GuideLine::At(const RECT& monitor) const {
+    const int lo = vertical ? monitor.left : monitor.top;
+    const int size = vertical ? monitor.right - monitor.left : monitor.bottom - monitor.top;
+    const double offset = percent ? value * size / 100.0 : value;
+    return lo + static_cast<int>(std::lround(offset));
+}
+
+std::wstring GuideLinesLiteral(const std::vector<GuideLine>& lines) {
+    if (lines.empty()) return L"[]";
+    std::wstring out = L"[";
+    for (const GuideLine& l : lines) {
+        out += L"\n  { ";
+        out += l.vertical ? L"\"x\": " : L"\"y\": ";
+        out += l.percent ? json::Quote(json::NumberLiteral(l.value, 2) + L"%")
+                         : json::NumberLiteral(l.value, 0);
+        if (!l.monitor.empty()) out += L", \"monitor\": " + json::Quote(l.monitor);
+        out += L" },";
+    }
+    out += L"\n]";
+    return out;
+}
 
 ConfigStore& ConfigStore::Instance() {
     static ConfigStore instance;
@@ -347,6 +416,19 @@ bool ConfigStore::ParseInto(const std::wstring& text, Config& out) {
             out.monitors.push_back(std::move(c));
         }
     }
+
+    const json::Value* guideLines = root.find(L"guideLines");
+    if (!guideLines || !guideLines->is(json::Value::Type::Object)) guideLines = &empty;
+    out.showLines = guideLines->boolean(L"show", true);
+    out.lineLook = ReadLook(*guideLines, Config{}.lineLook, false);
+    out.lines.clear();
+    if (const json::Value* lines = guideLines->find(L"lines")) {
+        for (const json::Value& l : lines->elements()) {
+            GuideLine line;
+            if (ReadGuideLine(l, line)) out.lines.push_back(std::move(line));
+        }
+    }
+
     out.snap = root.boolean(L"snap", true);
     out.logToFile = root.boolean(L"logToFile", false);
     out.watchConfig = root.boolean(L"watchConfig", true);
