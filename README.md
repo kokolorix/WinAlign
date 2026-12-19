@@ -61,12 +61,17 @@ then the own lines, then other windows.
 **Edit guide lines...** (tray menu or settings) puts a dark, see-through layer
 over all monitors:
 
-- **Double click** adds a vertical line, with **Shift** a horizontal one;
-  **V** and **H** do the same at the mouse.
+- With a **finger, pen or mouse**: tap where the line should go, then
+  **+ Vertical** or **+ Horizontal** (buttons at the lower right of the primary
+  monitor). There are also **Delete**, **Pixels/Percent**,
+  **This monitor/All monitors** for the selected line, and **Snap** to turn
+  snapping off and on.
+- **Double click** or **double tap** adds a vertical line, with **Shift** a
+  horizontal one; **V** and **H** do the same at the mouse.
 - **Drag** a line to move it. It snaps to the middle, the thirds and quarters
   of the monitor, the edges of the work area and the edges of the windows
   behind; with **Ctrl** it moves freely.
-- **Drag it off** its monitor, **right click** it or press **Del** to remove it.
+- **Drag it off** its monitor, press **Delete**, **right click** it or press **Del** to remove it.
 - The selected line: the **arrow keys** move it (with Shift by 10), **P**
   switches between pixels and percent of the monitor, **A** between this
   monitor and all monitors, **Tab** selects the next one.

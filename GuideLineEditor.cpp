@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 #include <memory>
 
 #include "Config.h"
@@ -49,7 +50,14 @@ struct State {
     int  dragScreen = -1;          ///< Monitor the selected line is dragged on, or -1.
     bool gone = false;             ///< The dragged line left its monitor and is removed on release.
     int  hover = 0;                ///< Button under the mouse, see \ref Button.
-    int  pressed = 0;              ///< Button the left mouse button went down on.
+    int  pressed = 0;              ///< Button the mouse or a finger went down on.
+    bool snap = true;              ///< Lines snap while they are dragged; Ctrl turns it around.
+    POINT spot{};                  ///< Last tap or click on the empty layer: where a button adds a line.
+    bool hasSpot = false;          ///< \ref spot is set.
+    int  lastScreen = -1;          ///< Monitor of the last press, for the keys and buttons.
+    UINT32 touch = 0;              ///< The finger or pen that is down, or 0.
+    DWORD tapTime = 0;             ///< When the last tap on the empty layer was, for a double tap.
+    POINT tap{};                   ///< Where it was.
     UINT dpi = 96;
     HFONT font = nullptr;
     HFONT labelFont = nullptr;  ///< The values at the lines. (Not "small": a macro of rpcndr.h.)
@@ -77,34 +85,72 @@ int ScreenAt(const State& s, POINT pt) {
     return -1;
 }
 
-// --- Buttons, as in the calibration -----------------------------------------
+// --- Buttons ------------------------------------------------------------------
 
-/// The buttons at the lower right of the primary monitor.
-enum Button { kNoButton = 0, kCancel = 1, kOk = 2 };
+/**
+ * The buttons at the lower right of the primary monitor, large enough for a
+ * finger: the tools in the upper row, Cancel and OK below them. Everything
+ * the keyboard does can be done with them.
+ */
+enum Button {
+    kNoButton = 0,
+    kCancel, kOk,                                     // lower row, from the right: OK, Cancel
+    kVertical, kHorizontal, kDelete, kUnit, kScope, kSnap,  // upper row, from the left
+};
+
+constexpr int kTools[] = {kVertical, kHorizontal, kDelete, kUnit, kScope, kSnap};
 
 RECT ButtonRect(const State& s, int b) {
     const RECT& p = s.screens[s.primary].monitor.rect;
-    const int w = s.Px(96);
-    const int h = s.Px(32);
+    const int w = s.Px(120);
+    const int h = s.Px(40);
     const int gap = s.Px(8);
     const int margin = s.Px(24);
-    const int right = p.right - margin - (b == kCancel ? w + gap : 0);
     const int bottom = p.bottom - margin;
-    return RECT{right - w, bottom - h, right, bottom};
+    if (b == kOk || b == kCancel) {
+        const int right = p.right - margin - (b == kCancel ? w + gap : 0);
+        return RECT{right - w, bottom - h, right, bottom};
+    }
+    const int count = static_cast<int>(std::size(kTools));
+    const int index = static_cast<int>(std::find(std::begin(kTools), std::end(kTools), b) - std::begin(kTools));
+    const int left = p.right - margin - count * w - (count - 1) * gap + index * (w + gap);
+    const int top = bottom - 2 * h - gap;
+    return RECT{left, top, left + w, top + h};
+}
+
+/// \return Whether button \p b can do anything now.
+bool Enabled(const State& s, int b) {
+    return (b != kDelete && b != kUnit && b != kScope) || s.selected >= 0;
 }
 
 int ButtonAt(const State& s, POINT pt) {
-    for (const int b : {kCancel, kOk}) {
+    for (const int b : {kCancel, kOk, kVertical, kHorizontal, kDelete, kUnit, kScope, kSnap}) {
         const RECT r = ButtonRect(s, b);
         if (::PtInRect(&r, pt)) return b;
     }
     return kNoButton;
 }
 
+std::wstring ButtonText(const State& s, int b) {
+    const GuideLine* l = s.selected >= 0 ? &s.lines[s.selected] : nullptr;
+    switch (b) {
+    case kOk:         return L"OK";
+    case kCancel:     return L"Cancel";
+    case kVertical:   return L"+ Vertical";
+    case kHorizontal: return L"+ Horizontal";
+    case kDelete:     return L"Delete";
+    case kUnit:       return l && l->percent ? L"Percent" : L"Pixels";
+    case kScope:      return l && l->monitor.empty() ? L"All monitors" : L"This monitor";
+    case kSnap:       return s.snap ? L"Snap: on" : L"Snap: off";
+    default:          return std::wstring();
+    }
+}
+
 void PaintButton(const State& s, HDC dc, int b) {
     RECT r = ButtonRect(s, b);
     ::OffsetRect(&r, -s.bounds.left, -s.bounds.top);
-    const bool hot = s.hover == b;
+    const bool enabled = Enabled(s, b);
+    const bool hot = enabled && (s.hover == b || s.pressed == b);
     const bool ok = b == kOk;
     const COLORREF face = ok ? (hot ? RGB(255, 160, 50) : s.color)
                              : (hot ? RGB(62, 62, 62) : RGB(45, 45, 45));
@@ -116,8 +162,9 @@ void PaintButton(const State& s, HDC dc, int b) {
     ::RoundRect(dc, r.left, r.top, r.right, r.bottom, s.Px(8), s.Px(8));
     ::SelectObject(dc, pen);
     ::SelectObject(dc, brush);
-    ::SetTextColor(dc, ok ? RGB(20, 20, 20) : kText);
-    ::DrawTextW(dc, ok ? L"OK" : L"Cancel", -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    ::SetTextColor(dc, ok ? RGB(20, 20, 20) : enabled ? kText : kGone);
+    const std::wstring text = ButtonText(s, b);
+    ::DrawTextW(dc, text.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 }
 
 // --- Lines ------------------------------------------------------------------
@@ -189,7 +236,7 @@ void Text(const State& s, HDC dc, const Screen& screen, const std::wstring& text
     ::OffsetRect(&r, -s.bounds.left, -s.bounds.top);
     ::InflateRect(&r, -s.Px(40), -s.Px(40));
     // Clear of the buttons, which sit in the lower right of the primary monitor.
-    if (screen.monitor.primary) r.bottom -= s.Px(32 + 24);
+    if (screen.monitor.primary) r.bottom -= s.Px(2 * 40 + 8 + 24);
     ::SetTextColor(dc, kText);
     ::DrawTextW(dc, text.c_str(), -1, &r, DT_CENTER | DT_BOTTOM | DT_WORDBREAK | DT_NOPREFIX);
 }
@@ -205,14 +252,15 @@ void Paint(const State& s, HDC dc) {
         Text(s, dc, screen,
              screen.monitor.primary
                  ? L"Edit guide lines\n\n"
-                   L"Double click: a new vertical line, with Shift a horizontal one (or V and H at the mouse). "
+                   L"Tap or click where a line should go, then + Vertical or + Horizontal; a double tap or "
+                   L"double click adds a vertical line, with Shift a horizontal one (or V and H at the mouse). "
                    L"Drag a line to move it: it snaps to the middle, the thirds and quarters of the screen "
-                   L"and to the edges of the windows; hold Ctrl to place it freely. "
-                   L"Drag it off the screen, right click it or press Del to remove it.\n"
-                   L"The selected line: arrow keys move it (with Shift by 10), P switches pixels and percent, "
-                   L"A this monitor and all monitors, Tab selects the next one.\n"
+                   L"and to the edges of the windows (Snap, or hold Ctrl). "
+                   L"Drag it off the screen, or select it and press Delete, to remove it.\n"
+                   L"Keyboard: arrow keys move the selected line (with Shift by 10), P switches pixels and "
+                   L"percent, A this monitor and all monitors, Tab selects the next one.\n"
                    L"OK or Enter saves, Cancel or Esc closes without saving."
-                 : L"Double click: a new vertical line, with Shift a horizontal one");
+                 : L"Tap where a line should go, then + Vertical or + Horizontal on the main monitor");
         // The selected line last, so it lies on top.
         for (size_t i = 0; i < s.lines.size(); ++i) {
             if (static_cast<int>(i) != s.selected && s.lines[i].On(screen.monitor.id)) {
@@ -223,18 +271,31 @@ void Paint(const State& s, HDC dc) {
             PaintLine(s, dc, screen, static_cast<size_t>(s.selected));
         }
     }
-    PaintButton(s, dc, kCancel);
-    PaintButton(s, dc, kOk);
+    // Where the buttons add a line.
+    if (s.hasSpot) {
+        const int arm = s.Px(10);
+        const int t = std::max(1, s.Px(2));
+        const int x = s.spot.x - s.bounds.left;
+        const int y = s.spot.y - s.bounds.top;
+        Fill(dc, RECT{x - arm, y - t / 2, x + arm + 1, y - t / 2 + t}, kText);
+        Fill(dc, RECT{x - t / 2, y - arm, x - t / 2 + t, y + arm + 1}, kText);
+    }
+    for (const int b : {kCancel, kOk, kVertical, kHorizontal, kDelete, kUnit, kScope, kSnap}) {
+        PaintButton(s, dc, b);
+    }
     ::SelectObject(dc, oldFont);
 }
 
-/// \return The line nearest to \p pt on its monitor, if one is close enough; else -1.
-int LineAt(const State& s, POINT pt) {
+/**
+ * \return The line nearest to \p pt on its monitor, if one is close enough; else -1.
+ * \param reach How close, in DIPs: a finger needs more than the mouse.
+ */
+int LineAt(const State& s, POINT pt, int reach = 6) {
     const int screen = ScreenAt(s, pt);
     if (screen < 0) return -1;
     const MonitorMap::Monitor& m = s.screens[screen].monitor;
     int best = -1;
-    int bestDistance = s.Px(6) + 1;
+    int bestDistance = s.Px(reach) + 1;
     for (size_t i = 0; i < s.lines.size(); ++i) {
         const GuideLine& l = s.lines[i];
         if (!l.On(m.id)) continue;
@@ -273,14 +334,14 @@ void Place(const State& s, GuideLine& l, const Screen& screen, int v, bool snap)
     }
 }
 
-/// Adds a line at the mouse, vertical if \p vertical, and selects it.
-void Add(State& s, POINT pt, bool vertical) {
+/// Adds a line at \p pt, vertical if \p vertical, and selects it.
+void Add(State& s, POINT pt, bool vertical, bool snap) {
     const int screen = ScreenAt(s, pt);
     if (screen < 0) return;
     GuideLine l;
     l.vertical = vertical;
     l.monitor = s.screens[screen].monitor.id;
-    Place(s, l, s.screens[screen], vertical ? pt.x : pt.y, (::GetKeyState(VK_CONTROL) & 0x8000) == 0);
+    Place(s, l, s.screens[screen], vertical ? pt.x : pt.y, snap);
     s.lines.push_back(std::move(l));
     s.selected = static_cast<int>(s.lines.size()) - 1;
 }
@@ -291,12 +352,10 @@ void Remove(State& s, int index) {
     s.selected = -1;
 }
 
-/// The monitor the selected line is on: the one under the mouse, or the first that shows it.
+/// The monitor the selected line is on: the one last pressed on, or the first that shows it.
 const Screen* ScreenOf(const State& s, const GuideLine& l) {
-    POINT pt{};
-    ::GetCursorPos(&pt);
-    const int under = ScreenAt(s, pt);
-    if (under >= 0 && l.On(s.screens[under].monitor.id)) return &s.screens[under];
+    const int last = s.lastScreen;
+    if (last >= 0 && l.On(s.screens[last].monitor.id)) return &s.screens[last];
     for (const Screen& screen : s.screens) {
         if (l.On(screen.monitor.id)) return &screen;
     }
@@ -317,6 +376,123 @@ void Save(State& s) {
 
 POINT ScreenPoint(const State& s, LPARAM lParam) {
     return POINT{GET_X_LPARAM(lParam) + s.bounds.left, GET_Y_LPARAM(lParam) + s.bounds.top};
+}
+
+/// \return Whether Ctrl is held: it turns \ref State::snap around.
+bool CtrlDown() {
+    return (::GetKeyState(VK_CONTROL) & 0x8000) != 0;
+}
+
+/// Where the buttons add a line: the last tap, or the middle of the primary work area.
+POINT AddSpot(const State& s) {
+    if (s.hasSpot) return s.spot;
+    const RECT& w = s.screens[s.primary].work;
+    return POINT{w.left + (w.right - w.left) / 2, w.top + (w.bottom - w.top) / 2};
+}
+
+/// The P key and the Pixels/Percent button.
+void ToggleUnit(State& s) {
+    if (s.selected < 0) return;
+    GuideLine& l = s.lines[s.selected];
+    const Screen* screen = ScreenOf(s, l);
+    if (!screen) return;
+    const int at = l.At(screen->monitor.rect);
+    l.percent = !l.percent;
+    Place(s, l, *screen, at, false);
+}
+
+/// The A key and the monitor button.
+void ToggleScope(State& s) {
+    if (s.selected < 0) return;
+    GuideLine& l = s.lines[s.selected];
+    const Screen* screen = ScreenOf(s, l);
+    if (screen) l.monitor = l.monitor.empty() ? screen->monitor.id : std::wstring();
+}
+
+/**
+ * Does what button \p b does.
+ * \return \c true if the editor is closed; the state is gone then.
+ */
+bool Act(State& s, int b) {
+    switch (b) {
+    case kOk:
+        Save(s);
+        ::DestroyWindow(s.hwnd);
+        return true;
+    case kCancel:
+        ::DestroyWindow(s.hwnd);
+        return true;
+    case kVertical:
+    case kHorizontal:
+        Add(s, AddSpot(s), b == kVertical, s.snap);
+        break;
+    case kDelete: Remove(s, s.selected); break;
+    case kUnit:   ToggleUnit(s); break;
+    case kScope:  ToggleScope(s); break;
+    case kSnap:   s.snap = !s.snap; break;
+    default:      break;
+    }
+    return false;
+}
+
+/**
+ * The mouse button or a finger went down at \p pt.
+ * \param touch A finger or a pen: lines are easier to hit.
+ * \return \c true if something is held now that wants the capture.
+ */
+bool Press(State& s, POINT pt, bool touch) {
+    s.lastScreen = ScreenAt(s, pt);
+    s.pressed = ButtonAt(s, pt);
+    if (s.pressed != kNoButton) {
+        if (!Enabled(s, s.pressed)) s.pressed = kNoButton;
+        return s.pressed != kNoButton;
+    }
+    s.selected = LineAt(s, pt, touch ? 24 : 6);
+    if (s.selected >= 0) {
+        s.dragScreen = s.lastScreen;
+        s.gone = false;
+        return true;
+    }
+    if (s.lastScreen >= 0) {
+        s.spot = pt;
+        s.hasSpot = true;
+    }
+    return false;
+}
+
+/// The mouse or the finger moved to \p pt while down; \p snap: the line snaps.
+void Drag(State& s, POINT pt, bool snap) {
+    if (s.dragScreen < 0 || s.selected < 0) return;
+    const Screen& screen = s.screens[s.dragScreen];
+    GuideLine& l = s.lines[s.selected];
+    // Off its monitor, by more than a little: it goes on release.
+    RECT keep = screen.monitor.rect;
+    ::InflateRect(&keep, s.Px(16), s.Px(16));
+    s.gone = !::PtInRect(&keep, pt);
+    if (!s.gone) Place(s, l, screen, l.vertical ? pt.x : pt.y, snap);
+}
+
+/**
+ * The mouse button or the finger came up at \p pt.
+ * \return \c true if the editor is closed; the state is gone then.
+ */
+bool Release(State& s, POINT pt) {
+    // A button acts when it is released over the one it was pressed on.
+    const int pressed = s.pressed;
+    const bool dropped = s.dragScreen >= 0 && s.gone;
+    s.pressed = kNoButton;
+    s.dragScreen = -1;
+    s.gone = false;
+    if (dropped) Remove(s, s.selected);
+    return pressed != kNoButton && pressed == ButtonAt(s, pt) && Act(s, pressed);
+}
+
+/// Lets go of a press without acting on it, e.g. when the capture is lost.
+void Cancel(State& s) {
+    s.pressed = kNoButton;
+    s.dragScreen = -1;
+    s.gone = false;
+    s.touch = 0;
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -347,34 +523,71 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     case WM_ERASEBKGND:
         return 1;
 
-    case WM_LBUTTONDOWN: {
-        const POINT pt = ScreenPoint(*s, lParam);
-        s->pressed = ButtonAt(*s, pt);
-        if (s->pressed != kNoButton) {
-            ::SetCapture(hwnd);
-            return 0;
-        }
-        s->selected = LineAt(*s, pt);
-        if (s->selected >= 0) {
-            s->dragScreen = ScreenAt(*s, pt);
-            s->gone = false;
-            ::SetCapture(hwnd);
+    // --- Fingers and pens. Handled here and not left to the mouse messages
+    // Windows would make of them: those come late, a press and hold turns into
+    // a right click, and a double tap rarely lands as a double click.
+    case WM_POINTERDOWN:
+    case WM_POINTERUPDATE:
+    case WM_POINTERUP: {
+        const UINT32 id = GET_POINTERID_WPARAM(wParam);
+        POINTER_INPUT_TYPE type = PT_POINTER;
+        if (!::GetPointerType(id, &type) || type == PT_MOUSE) break;  // the mouse messages follow
+        // Screen coordinates, unlike those of the mouse messages.
+        const POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        if (msg == WM_POINTERDOWN) {
+            if (s->touch != 0) return 0;  // one finger at a time
+            s->touch = id;
+            const bool held = Press(*s, pt, true);
+            if (!held && ButtonAt(*s, pt) == kNoButton && s->selected < 0 && s->lastScreen >= 0) {
+                // A second tap close to the first, soon after it: a vertical line.
+                const int reach = s->Px(24);
+                if (::GetTickCount() - s->tapTime <= ::GetDoubleClickTime() &&
+                    std::abs(pt.x - s->tap.x) <= reach && std::abs(pt.y - s->tap.y) <= reach) {
+                    Add(*s, s->tap, true, s->snap);
+                    s->tapTime = 0;
+                } else {
+                    s->tapTime = ::GetTickCount();
+                    s->tap = pt;
+                }
+            }
+        } else if (id == s->touch) {
+            if (msg == WM_POINTERUPDATE) {
+                Drag(*s, pt, s->snap);
+            } else {
+                s->touch = 0;
+                if (Release(*s, pt)) return 0;  // closed
+            }
         }
         ::InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     }
+    case WM_POINTERCAPTURECHANGED:
+        if (GET_POINTERID_WPARAM(wParam) == s->touch) {
+            Cancel(*s);
+            ::InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return 0;
+
+    // --- The mouse
+    case WM_LBUTTONDOWN:
+        if (Press(*s, ScreenPoint(*s, lParam), false)) ::SetCapture(hwnd);
+        ::InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
     case WM_LBUTTONDBLCLK: {
         const POINT pt = ScreenPoint(*s, lParam);
-        if (ButtonAt(*s, pt) != kNoButton || LineAt(*s, pt) >= 0) return 0;
-        Add(*s, pt, (wParam & MK_SHIFT) == 0);
+        if (ButtonAt(*s, pt) != kNoButton) {
+            // Two quick clicks on a button are two clicks.
+            if (Press(*s, pt, false)) ::SetCapture(hwnd);
+        } else if (LineAt(*s, pt) < 0) {
+            Add(*s, pt, (wParam & MK_SHIFT) == 0, s->snap != ((wParam & MK_CONTROL) != 0));
+        }
         ::InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     }
-    case WM_RBUTTONUP: {
+    case WM_RBUTTONUP:
         Remove(*s, LineAt(*s, ScreenPoint(*s, lParam)));
         ::InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
-    }
     case WM_MOUSEMOVE: {
         const POINT pt = ScreenPoint(*s, lParam);
         const int hover = ButtonAt(*s, pt);
@@ -382,49 +595,32 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             s->hover = hover;
             ::InvalidateRect(hwnd, nullptr, FALSE);
         }
-        if (s->dragScreen >= 0 && s->selected >= 0) {
-            const Screen& screen = s->screens[s->dragScreen];
-            GuideLine& l = s->lines[s->selected];
-            // Off its monitor, by more than a little: it goes on release.
-            RECT keep = screen.monitor.rect;
-            ::InflateRect(&keep, s->Px(16), s->Px(16));
-            s->gone = !::PtInRect(&keep, pt);
-            if (!s->gone) {
-                Place(*s, l, screen, l.vertical ? pt.x : pt.y, (wParam & MK_CONTROL) == 0);
-            }
+        if (s->dragScreen >= 0) {
+            Drag(*s, pt, s->snap != ((wParam & MK_CONTROL) != 0));
             ::InvalidateRect(hwnd, nullptr, FALSE);
         }
         return 0;
     }
     case WM_LBUTTONUP: {
-        // A button acts when it is released over the one it was pressed on.
-        const int pressed = s->pressed;
-        const bool dropped = s->dragScreen >= 0 && s->gone;
-        s->pressed = kNoButton;
-        s->dragScreen = -1;
-        s->gone = false;
-        ::ReleaseCapture();
-        if (dropped) {
-            Remove(*s, s->selected);
-            ::InvalidateRect(hwnd, nullptr, FALSE);
-        }
-        if (pressed != kNoButton && pressed == ButtonAt(*s, ScreenPoint(*s, lParam))) {
-            if (pressed == kOk) Save(*s);
-            ::DestroyWindow(hwnd);  // destroys s
-        }
+        const POINT pt = ScreenPoint(*s, lParam);
+        const bool captured = ::GetCapture() == hwnd;
+        if (Release(*s, pt)) return 0;  // closed
+        if (captured) ::ReleaseCapture();
+        ::InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     }
     case WM_CAPTURECHANGED:
-        if (s->gone) ::InvalidateRect(hwnd, nullptr, FALSE);
-        s->dragScreen = -1;
-        s->gone = false;
-        s->pressed = kNoButton;
+        if (s->touch == 0) {
+            Cancel(*s);
+            ::InvalidateRect(hwnd, nullptr, FALSE);
+        }
         return 0;
     case WM_SETCURSOR: {
         POINT pt{};
         ::GetCursorPos(&pt);
-        if (ButtonAt(*s, pt) != kNoButton) {
-            ::SetCursor(::LoadCursorW(nullptr, IDC_HAND));
+        const int button = ButtonAt(*s, pt);
+        if (button != kNoButton) {
+            ::SetCursor(::LoadCursorW(nullptr, Enabled(*s, button) ? IDC_HAND : IDC_ARROW));
             return TRUE;
         }
         const int line = LineAt(*s, pt);
@@ -436,23 +632,22 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         return TRUE;
     }
 
+    // --- The keyboard
     case WM_KEYDOWN: {
         const bool shift = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
         POINT mouse{};
         ::GetCursorPos(&mouse);
         switch (wParam) {
         case VK_ESCAPE:
-            ::DestroyWindow(hwnd);
+            Act(*s, kCancel);
             return 0;
         case VK_RETURN:
-            Save(*s);
-            ::DestroyWindow(hwnd);
+            Act(*s, kOk);
             return 0;
         case 'V':
-            Add(*s, mouse, true);
-            break;
         case 'H':
-            Add(*s, mouse, false);
+            s->lastScreen = ScreenAt(*s, mouse);
+            Add(*s, mouse, wParam == 'V', s->snap != CtrlDown());
             break;
         case VK_TAB: {
             const int count = static_cast<int>(s->lines.size());
@@ -461,40 +656,32 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                                           : (s->selected + (shift ? count - 1 : 1)) % count;
             break;
         }
-        default: {
+        case VK_DELETE:
+        case VK_BACK:
+            Remove(*s, s->selected);
+            break;
+        case 'P':
+            ToggleUnit(*s);
+            break;
+        case 'A':
+            ToggleScope(*s);
+            break;
+        case VK_LEFT:
+        case VK_UP:
+        case VK_RIGHT:
+        case VK_DOWN: {
             if (s->selected < 0 || s->dragScreen >= 0) return 0;
             GuideLine& l = s->lines[s->selected];
+            const bool horizontalKey = wParam == VK_LEFT || wParam == VK_RIGHT;
+            if (horizontalKey != l.vertical) return 0;
             const Screen* screen = ScreenOf(*s, l);
             if (!screen) return 0;
-            const int at = l.At(screen->monitor.rect);
-            const int step = shift ? 10 : 1;
-            switch (wParam) {
-            case VK_DELETE:
-            case VK_BACK:
-                Remove(*s, s->selected);
-                break;
-            case VK_LEFT:
-            case VK_UP:
-                if ((wParam == VK_LEFT) != l.vertical) return 0;
-                Place(*s, l, *screen, at - step, false);
-                break;
-            case VK_RIGHT:
-            case VK_DOWN:
-                if ((wParam == VK_RIGHT) != l.vertical) return 0;
-                Place(*s, l, *screen, at + step, false);
-                break;
-            case 'P':
-                l.percent = !l.percent;
-                Place(*s, l, *screen, at, false);
-                break;
-            case 'A':
-                l.monitor = l.monitor.empty() ? screen->monitor.id : std::wstring();
-                break;
-            default:
-                return 0;
-            }
+            const int step = (shift ? 10 : 1) * (wParam == VK_LEFT || wParam == VK_UP ? -1 : 1);
+            Place(*s, l, *screen, l.At(screen->monitor.rect) + step, false);
             break;
         }
+        default:
+            return 0;
         }
         ::InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
@@ -511,8 +698,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         return 0;
 
     default:
-        return ::DefWindowProcW(hwnd, msg, wParam, lParam);
+        break;
     }
+    return ::DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
 /// Reads what is actually visible of a window, without the invisible resize border.

@@ -65,12 +65,17 @@ Linien, danach andere Fenster.
 **Edit guide lines...** (Tray-Menü oder Einstellungen) legt eine dunkle,
 durchscheinende Fläche über alle Monitore:
 
-- **Doppelklick** setzt eine senkrechte Linie, mit **Umschalt** eine waagrechte;
-  **V** und **H** tun dasselbe an der Mausposition.
+- Mit **Finger, Stift oder Maus**: dorthin tippen, wo die Linie hin soll, dann
+  **+ Vertical** oder **+ Horizontal** (Schaltflächen unten rechts auf dem
+  Hauptmonitor). Dort sind auch **Delete**, **Pixels/Percent**,
+  **This monitor/All monitors** für die gewählte Linie und **Snap** zum Ein- und
+  Ausschalten des Einrastens.
+- **Doppelklick** oder **Doppeltippen** setzt eine senkrechte Linie, mit
+  **Umschalt** eine waagrechte; **V** und **H** tun dasselbe an der Mausposition.
 - **Ziehen** verschiebt eine Linie. Sie rastet dabei auf Mitte, Dritteln und
   Vierteln des Monitors, den Rändern des Arbeitsbereichs und den Kanten der
   Fenster dahinter ein; mit **Strg** frei.
-- Vom Monitor **wegziehen**, **Rechtsklick** oder **Entf** entfernt sie.
+- Vom Monitor **wegziehen**, **Delete**, **Rechtsklick** oder **Entf** entfernt sie.
 - Die gewählte Linie: **Pfeiltasten** verschieben (mit Umschalt um 10),
   **P** wechselt zwischen Pixeln und Prozent des Monitors, **A** zwischen diesem
   und allen Monitoren, **Tab** wählt die nächste.
