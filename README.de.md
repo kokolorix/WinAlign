@@ -198,7 +198,7 @@ wenn die Version in seinem Tag (`Version1.0.0.46`) größer ist als die laufende
 einer Sprechblase am Tray-Icon gemeldet, und der Eintrag im Tray-Menü heißt dann
 *Update to 1.0.0.46...*. Installiert wird nur auf Anfrage.
 
-*Check for updates...* (Tray-Menü oder *Check now* in den Einstellungen) öffnet den Update-Dialog
+*Check for updates...* (Tray-Menü oder *Check now* in den Einstellungen unter *General* oder *About*) öffnet den Update-Dialog
 und prüft sofort. Dort:
 
 - **Update and restart** lädt das ZIP des Releases für die laufende Plattform

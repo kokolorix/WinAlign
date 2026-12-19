@@ -191,7 +191,7 @@ settings under *General → Updates*). A release is newer when the version in it
 tray icon, and the tray menu entry becomes *Update to 1.0.0.46...*. Nothing is installed without
 being asked.
 
-*Check for updates...* (tray menu, or *Check now* in the settings) opens the update dialog and
+*Check for updates...* (tray menu, or *Check now* in the settings under *General* or *About*) opens the update dialog and
 checks right away. There:
 
 - **Update and restart** downloads the ZIP of the release for the running platform

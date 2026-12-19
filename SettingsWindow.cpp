@@ -648,6 +648,8 @@ std::vector<Page> BuildPages() {
         Item about = Action(L"WinAlign", L"", ActionId::About, L"Details");
         about.description = std::wstring(L"Version ") + VersionString() + L"  -  " + CommitDescription();
         p.items.push_back(std::move(about));
+        p.items.push_back(Action(L"Updates", L"Looks for a newer release on GitHub, installs it on request",
+                                 ActionId::Updates, L"Check now"));
         pages.push_back(std::move(p));
     }
     return pages;
