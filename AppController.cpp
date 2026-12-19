@@ -12,6 +12,7 @@
 #include "AboutDialog.h"
 #include "Calibration.h"
 #include "Config.h"
+#include "GuideLineEditor.h"
 #include "DarkMode.h"
 #include "Log.h"
 #include "Resource.h"
@@ -246,6 +247,9 @@ void AppController::BeginMove(HWND window) {
     options.toleranceDip = config.toleranceDip;
     options.acrossMonitors = config.acrossMonitors;
     options.calibrations = config.monitors;
+    options.lines = config.lines;
+    options.showLines = config.showLines;
+    options.lineLook = config.lineLook;
     guides_.Begin(window, options);
     ::SetTimer(hwnd_, kTimerMoveAlive, 250, nullptr);
 }
@@ -313,6 +317,7 @@ void AppController::ShowTrayMenu() {
                   kCmdAcrossMonitors, L"Edges across all monitors");
     ::AppendMenuW(menu, MF_STRING | (::GetSystemMetrics(SM_CMONITORS) > 1 ? 0 : MF_GRAYED),
                   kCmdCalibrate, L"Calibrate monitors...");
+    ::AppendMenuW(menu, MF_STRING, kCmdEditLines, L"Edit guide lines...");
     ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     ::AppendMenuW(menu, MF_STRING, kCmdSettings, L"Settings...");
     ::AppendMenuW(menu, MF_STRING, kCmdOpenConfig, L"Open configuration");
@@ -411,6 +416,11 @@ bool AppController::HandleCommand(UINT command) {
     case kCmdCalibrate:
         if (!ShowCalibration(instance_, hwnd_)) {
             ShowTrayBalloon(L"WinAlign", L"There is no monitor beside the primary one to calibrate.", false);
+        }
+        return true;
+    case kCmdEditLines:
+        if (!ShowGuideLineEditor(instance_, hwnd_)) {
+            ShowTrayBalloon(L"WinAlign", L"The guide line editor could not be opened.", true);
         }
         return true;
     case kCmdSettings:     ShowSettingsWindow(instance_, hwnd_); return true;

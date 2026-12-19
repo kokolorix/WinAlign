@@ -30,6 +30,13 @@ struct AlignLine {
     int       from = 0;                     ///< Smaller end, spanning both windows.
     int       to = 0;                       ///< Larger end.
     int       offset = 0;                   ///< Pixels still missing; 0 when aligned exactly.
+    bool      own = false;                  ///< Aligned with one of the user's own guide lines.
+};
+
+/// One of the user's own guide lines, where it lies on the monitor of the moving window.
+struct FixedLine {
+    bool vertical = true;  ///< \c true for a line of constant x.
+    int  at = 0;           ///< Its x or y in screen pixels.
 };
 
 /// Everything there is to draw for one position of the moving window.
@@ -49,10 +56,14 @@ struct Guides {
  * \param moving    Visible frame of the moving window.
  * \param area      Work area of its monitor.
  * \param others    Visible frames of the windows to align with.
+ * \param lines     The user's own guide lines; each edge and the centre align with them.
+ *                  They run across the whole work area. At the same offset the work
+ *                  area wins over them, and they win over the other windows.
  * \param tolerance Largest offset at which an alignment is reported.
  */
 Guides ComputeGuides(const RECT& start, const RECT& moving, const RECT& area,
-                     const std::vector<RECT>& others, int tolerance);
+                     const std::vector<RECT>& others, const std::vector<FixedLine>& lines,
+                     int tolerance);
 
 /**
  * \brief Computes where a window snaps to when the movement ends.

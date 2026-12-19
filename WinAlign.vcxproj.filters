@@ -54,6 +54,9 @@
     <ClInclude Include="Calibration.h">
       <Filter>Guides</Filter>
     </ClInclude>
+    <ClInclude Include="GuideLineEditor.h">
+      <Filter>Guides</Filter>
+    </ClInclude>
     <ClInclude Include="MoveWatcher.h">
       <Filter>Guides</Filter>
     </ClInclude>
@@ -120,6 +123,9 @@
       <Filter>Guides</Filter>
     </ClCompile>
     <ClCompile Include="Calibration.cpp">
+      <Filter>Guides</Filter>
+    </ClCompile>
+    <ClCompile Include="GuideLineEditor.cpp">
       <Filter>Guides</Filter>
     </ClCompile>
     <ClCompile Include="MoveWatcher.cpp">

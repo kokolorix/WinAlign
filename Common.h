@@ -41,6 +41,7 @@ constexpr UINT kCmdCompareConfig = 108;  ///< Diff the settings share against th
 constexpr UINT kCmdPause         = 109;  ///< Pause or resume guides and snapping.
 constexpr UINT kCmdAcrossMonitors = 110; ///< Switch \c edges.acrossMonitors in the configuration.
 constexpr UINT kCmdCalibrate     = 111;  ///< Line up the monitors, see Calibration.h.
+constexpr UINT kCmdEditLines     = 112;  ///< Place the own guide lines, see GuideLineEditor.h.
 /** @} */
 
 /// Timeout in milliseconds for \c SendMessageTimeout to foreign windows.

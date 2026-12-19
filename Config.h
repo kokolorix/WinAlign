@@ -52,6 +52,30 @@ struct LabelLook {
     }
 };
 
+/**
+ * \brief A guide line of the user's own, one entry of \c guideLines.lines.
+ *
+ * Windows align with it and snap to it like to the edge of another window.
+ * The position counts from the left or the top of the monitor, in pixels or
+ * in percent of its width or height.
+ */
+struct GuideLine {
+    std::wstring monitor;    ///< \ref MonitorId of its monitor; empty: on every monitor.
+    bool   vertical = true;  ///< \c "x": a vertical line; \c "y": a horizontal one.
+    double value = 0.0;      ///< Pixels, or percent if \ref percent.
+    bool   percent = false;  ///< \ref value is in percent, written as \c "50%".
+
+    /**
+     * \brief Where the line lies on a monitor.
+     * \param bounds Bounds of the monitor in the virtual screen.
+     * \return x of a vertical line, y of a horizontal one, in screen pixels.
+     */
+    int At(const RECT& bounds) const;
+
+    /// \return Whether the line is drawn on the monitor with id \p id.
+    bool On(const std::wstring& id) const { return monitor.empty() || monitor == id; }
+};
+
 /// The complete user configuration.
 struct Config {
     ThemeMode theme = ThemeMode::System;  ///< \c "theme": \c "system", \c "light" or \c "dark".
@@ -64,6 +88,9 @@ struct Config {
     int      toleranceDip = 8;///< An edge this close counts as aligned, and snaps (0 to 50).
     bool acrossMonitors = false; ///< \c "edges.acrossMonitors": align with windows on all monitors.
     std::vector<MonitorCalibration> monitors;  ///< \c "edges.monitors": written by the calibration.
+    bool showLines = true;    ///< \c "guideLines.show": draw the own guide lines while a window moves.
+    LineLook lineLook{RGB(247, 99, 12), RGB(247, 99, 12), 100, LineStyle::Dotted};  ///< \c "guideLines": their look.
+    std::vector<GuideLine> lines;  ///< \c "guideLines.lines": written by \ref ShowGuideLineEditor, or by hand.
     bool snap = true;         ///< Snap a window to a close edge when the movement ends.
     bool logToFile = false;   ///< Also write the debug log to \c %APPDATA%\\WinAlign\\WinAlign.exe-Debug.log.
     bool watchConfig = true;  ///< Reload automatically as soon as the file is saved.
@@ -74,6 +101,13 @@ struct Config {
     /// \return \c true if an error occurred during the last load.
     bool hasError() const { return !error.empty(); }
 };
+
+/**
+ * \brief The JSON text of \c guideLines.lines, as the editor writes it.
+ * \param lines The lines.
+ * \return An array literal for \ref ConfigStore::Write, one line per entry.
+ */
+std::wstring GuideLinesLiteral(const std::vector<GuideLine>& lines);
 
 /**
  * \brief One value the settings window changes in the file.

@@ -24,9 +24,12 @@ struct GuideOptions {
     int  toleranceDip = 8;  ///< An edge this close counts as aligned, and snaps.
     bool acrossMonitors = false;  ///< Also align with windows on the other monitors, lines across them.
     std::vector<MonitorCalibration> calibrations;  ///< How the monitors physically lie, for \ref acrossMonitors.
+    std::vector<GuideLine> lines;  ///< The user's own guide lines; windows align with and snap to them.
+    bool showLines = true;  ///< Draw \ref lines on the monitor of the moving window, in \ref lineLook.
+    LineLook lineLook{RGB(247, 99, 12), RGB(247, 99, 12), 100, LineStyle::Dotted};  ///< Colour and style of \ref lines.
 
     /// \return \c true if anything is drawn at all.
-    bool draws() const { return crosshair || align; }
+    bool draws() const { return crosshair || align || (showLines && !lines.empty()); }
 };
 
 /**
@@ -50,6 +53,10 @@ struct GuideOptions {
  * Where the monitors are calibrated (\ref MonitorCalibration), the other
  * windows are taken where they physically lie next to the moving one, and each
  * monitor gets its own piece of a line, at the height where it continues there.
+ *
+ * The user's own guide lines (\ref GuideLine) count on the monitor of the
+ * moving window. They are drawn on the edges overlay, below the alignment
+ * lines, and count for the alignment and the snapping like the other windows.
  */
 class GuideOverlay {
 public:
@@ -116,6 +123,8 @@ private:
     void ShowLayer(Layer& layer, bool shown, const RECT& bounds);
     bool CreateBuffer(Layer& layer, int width, int height);
     void CollectWindows();
+    void CollectLines(const RECT& monitor, const std::wstring& id);
+    bool ShowsLines() const { return options_.showLines && !fixed_.empty(); }
     void Draw(const Guides& guides, const RECT& frame);
     void Erase(Layer& layer);
     void DrawLine(Layer& layer, bool horizontal, int at, int from, int to, COLORREF color,
@@ -140,6 +149,7 @@ private:
     RECT     start_{};              ///< Frame when the movement began.
     RECT     frame_{};              ///< Frame of the last drawing.
     std::vector<RECT> others_;      ///< Frames of the windows to align with, in the pixels of \ref monitor_.
+    std::vector<FixedLine> fixed_;  ///< The user's guide lines on \ref monitor_, inside \ref area_.
     MonitorMap map_;                ///< All monitors, with \ref GuideOptions::acrossMonitors only.
     const MonitorMap::Monitor* own_ = nullptr;  ///< \ref monitor_ in \ref map_, or \c nullptr.
 

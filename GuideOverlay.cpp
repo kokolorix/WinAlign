@@ -173,7 +173,8 @@ void GuideOverlay::Snap() {
     Update();  // the last step may not have been reported
     if (!target_) return;
 
-    const Guides guides = ComputeGuides(start_, frame_, area_, others_, Px(options_.toleranceDip));
+    const Guides guides =
+        ComputeGuides(start_, frame_, area_, others_, fixed_, Px(options_.toleranceDip));
     const RECT to = ComputeSnap(start_, frame_, guides.aligns);
     RECT window{};
     if (::EqualRect(&to, &frame_) || !::GetWindowRect(target_, &window)) return;
@@ -207,6 +208,7 @@ void GuideOverlay::End() {
     }
     ReleaseBuffer();  // a screen of pixels is not worth keeping until the next time
     others_.clear();
+    fixed_.clear();
     own_ = nullptr;
     map_ = MonitorMap{};
 }
@@ -225,7 +227,7 @@ void GuideOverlay::Update() {
         return;
     }
     if (!options_.draws()) return;
-    Guides guides = ComputeGuides(start_, frame, area_, others_, Px(options_.toleranceDip));
+    Guides guides = ComputeGuides(start_, frame, area_, others_, fixed_, Px(options_.toleranceDip));
     // A centre alignment is an edge, but it runs through the middle of the
     // window, across the whole screen when it is the work area's - it looks
     // like a crosshair. So it is drawn as an edge, and only with the crosshair.
@@ -256,10 +258,11 @@ bool GuideOverlay::CreateBuffer(Layer& layer, int width, int height) {
 bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
     ReleaseBuffer();
 
-    MONITORINFO info{};
+    MONITORINFOEXW info{};
     info.cbSize = sizeof(info);
     if (!::GetMonitorInfoW(monitor, &info)) return false;
     area_ = info.rcWork;
+    CollectLines(info.rcMonitor, options_.lines.empty() ? std::wstring() : MonitorId(info.szDevice));
     // The windows to align with lie here, too. The edges buffer then holds a
     // screen's worth of pixels per monitor, so only when it is asked for.
     edgeArea_ = options_.acrossMonitors ? AllMonitors(area_) : area_;
@@ -285,7 +288,7 @@ bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
     // The crosshair buffer also measures the labels, so it is there whenever
     // anything is drawn; its window is shown only for the crosshair.
     if (!font_ || !CreateBuffer(crosshair_, width, height) ||
-        (options_.align && !CreateBuffer(edges_, edgeArea_.right - edgeArea_.left,
+        ((options_.align || ShowsLines()) && !CreateBuffer(edges_, edgeArea_.right - edgeArea_.left,
                                          edgeArea_.bottom - edgeArea_.top))) {
         ReleaseBuffer();
         return false;
@@ -294,7 +297,7 @@ bool GuideOverlay::MoveToMonitor(HMONITOR monitor) {
 
     // Directly behind the moving window; the crosshair goes in last, so it
     // ends up between the window and the edges.
-    ShowLayer(edges_, options_.align, edgeArea_);
+    ShowLayer(edges_, options_.align || ShowsLines(), edgeArea_);
     ShowLayer(crosshair_, options_.crosshair, area_);
     return true;
 }
@@ -346,6 +349,18 @@ void GuideOverlay::CollectWindows() {
         },
         reinterpret_cast<LPARAM>(&search));
     others_ = std::move(search.found);
+}
+
+void GuideOverlay::CollectLines(const RECT& monitor, const std::wstring& id) {
+    fixed_.clear();
+    for (const GuideLine& l : options_.lines) {
+        if (!l.On(id)) continue;
+        const int at = l.At(monitor);
+        // Under the taskbar no window can go, so a line there is of no use.
+        const int lo = l.vertical ? area_.left : area_.top;
+        const int hi = l.vertical ? area_.right : area_.bottom;
+        if (at >= lo && at <= hi) fixed_.push_back({l.vertical, at});
+    }
 }
 
 // --- Drawing ---------------------------------------------------------------
@@ -443,6 +458,24 @@ void GuideOverlay::Draw(const Guides& guides, const RECT& frame) {
     const COLORREF accent = Visible(options_.crosshairLook.color(dark_));
     const int areaW = area_.right - area_.left;
     const int areaH = area_.bottom - area_.top;
+
+    // The user's own guide lines, all of them, below the alignment lines: one
+    // the window is aligned with is drawn over again as an edge.
+    if (edges_.buffer && options_.showLines) {
+        const COLORREF color = Visible(options_.lineLook.color(dark_));
+        for (const FixedLine& l : fixed_) {
+            const int origin = l.vertical ? edgeArea_.left : edgeArea_.top;
+            const int cross = l.vertical ? edgeArea_.top : edgeArea_.left;
+            const int lo = l.vertical ? area_.left : area_.top;
+            const int hi = l.vertical ? area_.right : area_.bottom;
+            const int at = std::clamp(l.at, lo, std::max(lo, hi - line));
+            DrawLine(edges_, !l.vertical, at - origin,
+                     (l.vertical ? area_.top : area_.left) - cross,
+                     (l.vertical ? area_.bottom : area_.right) - cross, color,
+                     options_.lineLook.style == LineStyle::Auto ? LineStyle::Dotted
+                                                                : options_.lineLook.style);
+        }
+    }
 
     for (const AlignLine& a : guides.aligns) {
         Layer& layer = edges_;

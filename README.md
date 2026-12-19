@@ -49,6 +49,51 @@ onto its blue one (the outer lines spread around the middle), and press OK. WinA
 in `edges.monitors` and from then on draws each piece of a line, and snaps,
 where it physically continues.
 
+## Guide lines of your own
+
+Besides the edges of the windows and of the screen, fixed lines of your own
+can be placed. Windows align with them and snap to them like to the edge of
+another window: every edge and the centre, when moving as when dragging an
+edge. While a window is moved they show dotted (orange) on its monitor; when
+one fits, it is drawn over as an edge. At the same offset the work area wins,
+then the own lines, then other windows.
+
+**Edit guide lines...** (tray menu or settings) puts a dark, see-through layer
+over all monitors:
+
+- With a **finger, pen or mouse**: tap where the line should go, then
+  **+ Vertical** or **+ Horizontal** (buttons at the lower right of the primary
+  monitor). There are also **Delete**, **Pixels/Percent**,
+  **This monitor/All monitors** for the selected line, and **Snap** to turn
+  snapping off and on.
+- **Double click** or **double tap** adds a vertical line, with **Shift** a
+  horizontal one; **V** and **H** do the same at the mouse.
+- **Drag** a line to move it. It snaps to the middle, the thirds and quarters
+  of the monitor, the edges of the work area and the edges of the windows
+  behind; with **Ctrl** it moves freely.
+- **Drag it off** its monitor, press **Delete**, **right click** it or press **Del** to remove it.
+- The selected line: the **arrow keys** move it (with Shift by 10), **P**
+  switches between pixels and percent of the monitor, **A** between this
+  monitor and all monitors, **Tab** selects the next one.
+- **OK** or **Enter** saves, **Cancel** or **Esc** discards.
+
+They are stored in `guideLines.lines`, one line per entry, and can be edited by
+hand just as well:
+
+```jsonc
+"guideLines": {
+  "show": true,
+  "lines": [
+    { "x": 640, "monitor": "DEL41A8#5&2c7a6b2&0&UID4353" },  // on this monitor only
+    { "y": "50%" },                                          // on every monitor
+  ],
+},
+```
+
+`x` is a vertical line, `y` a horizontal one, in pixels from the left or top of
+the monitor or in percent of its width or height. Without `monitor` the line is
+on every monitor. Lines under the taskbar do not count.
+
 ## Snapping
 
 When the window is released at a dashed line, i.e. at most 8 pixels (set with
@@ -69,7 +114,7 @@ administrator, too. Otherwise Windows does not report the movements.
 ## Use
 
 - **Double click on the tray icon:** settings window.
-- **Right click:** menu with *Paused*, *Edges across all monitors*, *Calibrate monitors*, settings, configuration file, backup, log, About and Exit.
+- **Right click:** menu with *Paused*, *Edges across all monitors*, *Calibrate monitors*, *Edit guide lines*, settings, configuration file, backup, log, About and Exit.
 - **Paused** (top of the tray menu, as in MinFlyout): no guides and no snapping until it
   is clicked again; window movements are not watched meanwhile. The tooltip of the tray
   icon says *Paused*. Every start begins unpaused.
@@ -102,6 +147,10 @@ the file by hand applies the changes right away.
 | `edges.tolerance` | `8` | How close an edge counts as aligned and snaps (pixels at 100 %, 0-50) |
 | `edges.acrossMonitors` | `false` | Also align with windows on the other monitors (also in the tray menu) |
 | `edges.monitors` | – | Scale and shift per monitor, written by *Calibrate monitors...* |
+| `guideLines.show` | `true` | Draw your own guide lines while a window is moved (windows align with them either way) |
+| `guideLines.colorLight` / `colorDark` | `"#F7630C"` | Colour of your own guide lines in the light / dark theme |
+| `guideLines.style` | `"dotted"` | `solid`, `dashed` or `dotted`; their opacity is that of the edges |
+| `guideLines.lines` | `[]` | The lines, written by *Edit guide lines...* or by hand |
 | `snap` | `true` | Snap to close edges when the window is released |
 | `logToFile`   | `false` | Also write the log to a file next to the configuration   |
 | `watchConfig` | `true`  | Reload the configuration as soon as the file is saved    |
