@@ -52,7 +52,7 @@ struct State {
     int  pressed = 0;              ///< Button the left mouse button went down on.
     UINT dpi = 96;
     HFONT font = nullptr;
-    HFONT small = nullptr;
+    HFONT labelFont = nullptr;  ///< The values at the lines. (Not "small": a macro of rpcndr.h.)
 
     int Px(int dip) const { return ::MulDiv(dip, static_cast<int>(dpi), 96); }
 };
@@ -156,7 +156,7 @@ void PaintLine(const State& s, HDC dc, const Screen& screen, size_t index) {
 
     // The value at the start of the line, clear of the edge of the monitor.
     const std::wstring text = LabelText(l, m);
-    const HGDIOBJ oldFont = ::SelectObject(dc, s.small);
+    const HGDIOBJ oldFont = ::SelectObject(dc, s.labelFont);
     SIZE size{};
     ::GetTextExtentPoint32W(dc, text.c_str(), static_cast<int>(text.size()), &size);
     const int pad = s.Px(6);
@@ -505,7 +505,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
     case WM_DESTROY:
         if (s->font) ::DeleteObject(s->font);
-        if (s->small) ::DeleteObject(s->small);
+        if (s->labelFont) ::DeleteObject(s->labelFont);
         delete s;
         g_state = nullptr;
         return 0;
@@ -554,10 +554,10 @@ void CollectSnaps(State& s) {
     }
     ::EnumWindows(
         [](HWND window, LPARAM param) -> BOOL {
-            auto& s = *reinterpret_cast<State*>(param);
+            auto& state = *reinterpret_cast<State*>(param);
             RECT frame{};
             if (!IsUserWindow(window) || !VisibleFrame(window, frame)) return TRUE;
-            for (Screen& screen : s.screens) {
+            for (Screen& screen : state.screens) {
                 RECT common{};
                 if (!::IntersectRect(&common, &frame, &screen.monitor.rect)) continue;
                 for (const bool x : {false, true}) {
@@ -605,7 +605,7 @@ bool ShowGuideLineEditor(HINSTANCE instance, HWND controller) {
     state->font = ::CreateFontW(-state->Px(16), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                                 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                                 CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-    state->small = ::CreateFontW(-state->Px(12), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+    state->labelFont = ::CreateFontW(-state->Px(12), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                                  DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                                  CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
 
@@ -630,7 +630,7 @@ bool ShowGuideLineEditor(HINSTANCE instance, HWND controller) {
                                       instance, nullptr);
     if (!g_state->hwnd) {
         if (g_state->font) ::DeleteObject(g_state->font);
-        if (g_state->small) ::DeleteObject(g_state->small);
+        if (g_state->labelFont) ::DeleteObject(g_state->labelFont);
         delete g_state;
         g_state = nullptr;
         return false;

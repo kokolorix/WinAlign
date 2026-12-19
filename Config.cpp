@@ -280,9 +280,9 @@ bool WriteWholeFile(const std::wstring& path, const char* bytes) {
 
 }  // namespace
 
-int GuideLine::At(const RECT& monitor) const {
-    const int lo = vertical ? monitor.left : monitor.top;
-    const int size = vertical ? monitor.right - monitor.left : monitor.bottom - monitor.top;
+int GuideLine::At(const RECT& bounds) const {
+    const int lo = vertical ? bounds.left : bounds.top;
+    const int size = vertical ? bounds.right - bounds.left : bounds.bottom - bounds.top;
     const double offset = percent ? value * size / 100.0 : value;
     return lo + static_cast<int>(std::lround(offset));
 }

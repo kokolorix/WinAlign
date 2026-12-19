@@ -67,10 +67,10 @@ struct GuideLine {
 
     /**
      * \brief Where the line lies on a monitor.
-     * \param monitor Bounds of the monitor in the virtual screen.
+     * \param bounds Bounds of the monitor in the virtual screen.
      * \return x of a vertical line, y of a horizontal one, in screen pixels.
      */
-    int At(const RECT& monitor) const;
+    int At(const RECT& bounds) const;
 
     /// \return Whether the line is drawn on the monitor with id \p id.
     bool On(const std::wstring& id) const { return monitor.empty() || monitor == id; }
