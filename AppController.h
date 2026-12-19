@@ -65,6 +65,9 @@ private:
      */
     void ShowTrayBalloon(const wchar_t* title, const std::wstring& text, bool error) const;
 
+    /// Announces a newer release; a click on the balloon opens the update dialog.
+    void ShowUpdateBalloon();
+
     /**
      * \brief Reloads the configuration and applies it.
      * \param quiet \c true reports success in the log only, not as a balloon.
@@ -106,6 +109,7 @@ private:
     UINT          taskbarCreatedMsg_ = 0;   ///< Broadcast of a restarted Explorer.
     ULONGLONG     quietReloadUntil_ = 0;    ///< Until then a file change is our own echo.
     bool          paused_ = false;          ///< Guides and snapping paused from the tray menu.
+    mutable bool  updateBalloon_ = false;   ///< The balloon showing is the one of ShowUpdateBalloon.
     ConfigWatcher watcher_;                 ///< Reports saves of the configuration file.
     MoveWatcher   mover_;                   ///< Reports window movements.
     GuideOverlay  guides_;                  ///< Draws the guides.

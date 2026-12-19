@@ -8,6 +8,10 @@
     <Project Path="docs/Docs.vcxproj" Id="8e185f6b-ebc4-4a9e-bf55-8c34f82a097e">
       <Build Project="false" />
     </Project>
+    <!-- GitHub release: built on request only, see release/Release.vcxproj. -->
+    <Project Path="release/Release.vcxproj" Id="b393a8e9-e4d2-4a6d-8499-46acc49348a3">
+      <Build Project="false" />
+    </Project>
   </Folder>
   <Project Path="WinAlign.vcxproj" Id="a2cdfe60-b161-4913-b1bf-7121abe9644e" />
 </Solution>

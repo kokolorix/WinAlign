@@ -78,6 +78,8 @@ Win32/
 ARM64/
 [Dd]ebug/
 [Rr]elease/
+# ...but not the folder of the Release helper project (release/Release.vcxproj)
+!/release/
 
 # Intermediate files and the generated documentation (WinAlign.dox)
 /WinAlign/

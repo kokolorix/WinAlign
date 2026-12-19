@@ -9,6 +9,7 @@
 
 #include "AppController.h"
 #include "Log.h"
+#include "Updater.h"
 
 namespace {
 
@@ -44,6 +45,9 @@ bool HasSettingsSwitch() {
  *
  * \param instance Module instance.
  *
+ * With \c --updated \<pid\> (see Updater.h) it first waits for the process
+ * it replaces to end.
+ *
  * With \c /settings on the command line the settings window opens at start, or,
  * if WinAlign is already running, in the running instance.
  *
@@ -53,6 +57,8 @@ bool HasSettingsSwitch() {
  */
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     walign::log::NameCurrentThread(L"UI");
+    // Started by an update: wait until the old process has ended and released the mutex.
+    walign::updater::HandleStartup();
     const bool settings = HasSettingsSwitch();
 
     HANDLE single = ::CreateMutexW(nullptr, TRUE, L"Local\\WinAlign.SingleInstance");
