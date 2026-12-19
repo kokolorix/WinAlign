@@ -77,6 +77,12 @@
              Properties="Configuration=Release;Platform=ARM64;SolutionDir=$(WinAlignRoot)">
       <Output TaskParameter="TargetOutputs" PropertyName="WinAlignArm64Exe" />
     </MSBuild>
+    <!-- The Build target of a C++ project returns nothing here; then the
+         default output folder applies, $(SolutionDir)$(Platform)\$(Configuration)\. -->
+    <PropertyGroup>
+      <WinAlignX64Exe Condition="'$(WinAlignX64Exe)' == ''">$(WinAlignRoot)x64\Release\WinAlign.exe</WinAlignX64Exe>
+      <WinAlignArm64Exe Condition="'$(WinAlignArm64Exe)' == ''">$(WinAlignRoot)ARM64\Release\WinAlign.exe</WinAlignArm64Exe>
+    </PropertyGroup>
     <Message Importance="high" Text="Publishing $(WinAlignX64Exe) and $(WinAlignArm64Exe)" />
     <Exec Command="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(WinAlignRoot)Tools\PublishRelease.ps1&quot; -Root &quot;$(WinAlignRoot).&quot; -X64Exe &quot;$(WinAlignX64Exe)&quot; -Arm64Exe &quot;$(WinAlignArm64Exe)&quot; -NotesPath &quot;$(MSBuildThisFileDirectory)ReleaseNotes.md&quot;$(_ReleaseDraftSwitch)" />
   </Target>
