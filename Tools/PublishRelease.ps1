@@ -74,6 +74,32 @@ function Write-BuildError
 
 <#
 .SYNOPSIS
+    Runs a native program; returns its output, stderr included, as strings.
+
+.DESCRIPTION
+    Windows PowerShell 5.1 turns every line a native program writes to stderr
+    into an error record, and with $ErrorActionPreference = 'Stop' the first
+    one ends the script - "release not found" from gh release view, or the
+    progress gh prints, would. The exit code is in $LASTEXITCODE afterwards.
+#>
+function Invoke-Native
+{
+    param([string] $File, [string[]] $Arguments)
+
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try
+    {
+        return @(& $File @Arguments 2>&1 | ForEach-Object { [string] $_ })
+    }
+    finally
+    {
+        $ErrorActionPreference = $saved
+    }
+}
+
+<#
+.SYNOPSIS
     The value of a #define in Version.h, or $null.
 #>
 function Get-Define
@@ -193,7 +219,7 @@ try
     }
 
     # GitHub creates the tag on the commit, so it must be there already.
-    $remote = & git -C $Root branch -r --contains $commit 2>$null
+    $remote = Invoke-Native 'git' @('-C', $Root, 'branch', '-r', '--contains', $commit)
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($remote | Out-String)))
     {
         throw ('Commit {0} is on no remote branch yet. Push it first.' -f $commit.Substring(0, 7))
@@ -218,7 +244,7 @@ try
         throw 'The GitHub CLI (gh) was not found. Install it from https://cli.github.com and sign in with "gh auth login".'
     }
     $tag = 'Version{0}' -f $version
-    & $gh release view $tag --repo $Repository *> $null
+    [void] (Invoke-Native $gh @('release', 'view', $tag, '--repo', $Repository))
     if ($LASTEXITCODE -eq 0)
     {
         throw ('The release {0} exists already. A new commit gives a new version.' -f $tag)
@@ -249,10 +275,15 @@ try
         $arguments += '--draft'
     }
     Write-Host ('Release: creating {0} on {1} at {2}' -f $tag, $Repository, $commit.Substring(0, 7))
-    & $gh @arguments
-    if ($LASTEXITCODE -ne 0)
+    $output = Invoke-Native $gh $arguments
+    $code = $LASTEXITCODE
+    foreach ($line in $output)
     {
-        throw ('gh release create failed (exit code {0}). Is gh signed in ("gh auth status")?' -f $LASTEXITCODE)
+        Write-Host ('Release: {0}' -f $line)
+    }
+    if ($code -ne 0)
+    {
+        throw ('gh release create failed (exit code {0}). Is gh signed in ("gh auth status")?' -f $code)
     }
     exit 0
 }
